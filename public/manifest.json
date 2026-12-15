@@ -1,11 +1,11 @@
 {
-  "name": "CroatianBox — Croato & BCS Senza Filtri",
+  "name": "CroatianBox — Croato & BCS con Dubro",
   "short_name": "CroatianBox",
-  "description": "Padroneggia il Croato e Serbo-Croato (BCS) parlato da 0 a B2: Voice Shadowing, Sopravvivenza Hardcore, AI Roleplay e Slang Reale.",
+  "description": "Padroneggia il Croato e Serbo-Croato (BCS) da Zero a B2: Alfabeto Gajica, Grammatica, Voice Shadowing, Survival e Slang.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B132B",
-  "theme_color": "#00A896",
+  "theme_color": "#00C4B4",
   "orientation": "portrait",
   "lang": "it-IT",
   "icons": [
@@ -14,6 +14,36 @@
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "🔥 Salva la Streak Ora",
+      "short_name": "🔥 Streak",
+      "description": "Apri subito la vista Streak e fai 2 minuti di Croato",
+      "url": "/widget?launch=1",
+      "icons": [{ "src": "/dubro-angry.svg", "sizes": "256x256", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "🌱 Survival Facile",
+      "short_name": "Survival",
+      "description": "Dialogo guidato zero-stress in Croazia",
+      "url": "/survival",
+      "icons": [{ "src": "/dubro-happy.svg", "sizes": "256x256", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "🔤 30 Suoni & 150 Parole",
+      "short_name": "Suoni Base",
+      "description": "Pratica i suoni dell'alfabeto croato",
+      "url": "/alphabet",
+      "icons": [{ "src": "/dubro-excited.svg", "sizes": "256x256", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "🌶️ Slang & Psovke",
+      "short_name": "Slang",
+      "description": "Espressioni reali da strada senza filtri",
+      "url": "/slang",
+      "icons": [{ "src": "/dubro-sunglasses.svg", "sizes": "256x256", "type": "image/svg+xml" }]
     }
   ]
 }

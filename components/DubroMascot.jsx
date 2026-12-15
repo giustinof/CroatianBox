@@ -48,8 +48,8 @@ export default function DubroMascot({ mood = "happy", size = 120, className = ""
       </defs>
 
       {/* Cerchio di sfondo + bordo esterno */}
-      <circle cx="100" cy="100" r="94" fill="#00A896" opacity="0.2" />
-      <circle cx="100" cy="100" r="90" fill="url(#adriaticBg)" />
+      <circle cx="100" cy="100" r="94" fill={mood === "angry" ? "#FF5A36" : "#00A896"} opacity="0.2" />
+      <circle cx="100" cy="100" r="90" fill={mood === "angry" ? "#E04624" : "url(#adriaticBg)"} />
 
       {/* Onde stilizzate sullo sfondo */}
       <g clipPath="url(#avatarClip)" opacity="0.18">
@@ -259,6 +259,18 @@ export default function DubroMascot({ mood = "happy", size = 120, className = ""
           </g>
         )}
 
+        {mood === "angry" && (
+          <g id="eyes-angry">
+            {/* Sguardo passivo-aggressivo alla Duolingo */}
+            <circle cx="80" cy="82" r="7.5" fill="#0F172A" />
+            <circle cx="82" cy="80" r="2.2" fill="#FF5A36" />
+            <circle cx="120" cy="82" r="7.5" fill="#0F172A" />
+            <circle cx="118" cy="80" r="2.2" fill="#FF5A36" />
+            <path d="M68 68 L 91 76" stroke="#0F172A" strokeWidth="4.5" strokeLinecap="round" />
+            <path d="M132 68 L 109 76" stroke="#0F172A" strokeWidth="4.5" strokeLinecap="round" />
+          </g>
+        )}
+
         {/* --- BECCO --- */}
         {mood === "excited" || mood === "shocked" ? (
           <g id="beak-open">
@@ -289,9 +301,9 @@ export default function DubroMascot({ mood = "happy", size = 120, className = ""
               strokeWidth="2"
               strokeLinejoin="round"
             />
-            {/* Linea del sorriso */}
+            {/* Linea del sorriso (o broncio passivo-aggressivo se angry) */}
             <path
-              d="M85 98 Q 100 104, 115 98"
+              d={mood === "angry" ? "M87 104 Q 100 97, 113 104" : "M85 98 Q 100 104, 115 98"}
               stroke="#B45309"
               strokeWidth="2"
               strokeLinecap="round"

@@ -1,0 +1,24 @@
+<svg width="256" height="256" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="coolBg" x1="20" y1="15" x2="180" y2="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CE82FF"/>
+      <stop offset="100%" stop-color="#5E1FB8"/>
+    </linearGradient>
+    <clipPath id="clipC"><circle cx="100" cy="100" r="90"/></clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="90" fill="url(#coolBg)"/>
+  <g clip-path="url(#clipC)">
+    <path d="M62 82 C 62 50, 138 50, 138 82 C 138 102, 146 125, 148 155 C 150 182, 130 198, 100 198 C 70 198, 50 182, 52 155 C 54 125, 62 102, 62 82 Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+    <rect x="61" y="122" width="78" height="18" rx="9" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+    <rect x="65" y="124" width="11" height="7" fill="#EF4444"/>
+    <rect x="88" y="124" width="11" height="7" fill="#EF4444"/>
+    <rect x="111" y="124" width="11" height="7" fill="#EF4444"/>
+    <path d="M62 74 L 138 74" stroke="#0F172A" stroke-width="4" stroke-linecap="round"/>
+    <path d="M66 74 H 95 L 92 90 C 91 93, 88 95, 84 95 H 74 C 70 95, 67 93, 66 90 Z" fill="#0F172A"/>
+    <path d="M105 74 H 134 L 134 90 C 133 93, 130 95, 126 95 H 116 C 112 95, 109 93, 108 90 Z" fill="#0F172A"/>
+    <line x1="72" y1="77" x2="69" y2="88" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+    <line x1="111" y1="77" x2="108" y2="88" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+    <path d="M83 96 C 83 89, 117 89, 117 96 C 117 104, 107 112, 100 112 C 93 112, 83 104, 83 96 Z" fill="#FFD166" stroke="#B45309" stroke-width="2.5"/>
+  </g>
+  <circle cx="100" cy="100" r="90" stroke="#FFFFFF" stroke-width="5" fill="none"/>
+</svg>

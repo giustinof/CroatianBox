@@ -1,4 +1,4 @@
-const CACHE_NAME = 'croatianbox-pwa-v2';
+const CACHE_NAME = 'croatianbox-pwa-v3';
 const OFFLINE_ASSETS = [
   '/',
   '/alphabet',
@@ -10,16 +10,15 @@ const OFFLINE_ASSETS = [
   '/stats',
   '/audio-walk',
   '/settings',
+  '/widget',
   '/icon.svg',
+  '/dubro-happy.svg',
+  '/dubro-excited.svg',
+  '/dubro-thinking.svg',
+  '/dubro-shocked.svg',
+  '/dubro-sunglasses.svg',
+  '/dubro-angry.svg',
   '/manifest.json',
-];
-
-const SLANG_PUSH_POOL = [
-  { title: '🔥 Parola da Strada del Giorno: "Kužiš?"', body: 'Significa "Capisci / Mi segui?" a Zagabria e sulla costa (in Bosnia/Serbia: "Kontaš?"). Fai 5 min di ripasso!' },
-  { title: '🌊 Filosofia Adriatica: "Samo polako!"', body: 'Con calma, senza stress! Ma i tuoi 35 minuti di Croato ti aspettano per salvare la serie.' },
-  { title: '🌶️ Balkan Unfiltered: "Svaka čast!"', body: '"Tanto di cappello!" — È quello che ti diranno a Dubrovnik dopo la sessione vocale di oggi.' },
-  { title: '⚡ Regola d’Oro dei Clitici!', body: '"Ja sam ti ga dao" — Ti bastano 10 minuti di drill orale per automatizzarla.' },
-  { title: '🦅 Dubro ti chiama dalla Riva!', body: 'Non perdere la tua fiamma giornaliera! Apri CroatianBox per 10 min di Shadowing.' },
 ];
 
 self.addEventListener('install', (event) => {
@@ -58,34 +57,56 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('message', (event) => {
   const data = event.data || {};
-  if (data.type === 'TRIGGER_STUDY_REMINDER') {
-    self.registration.showNotification('🦅 CroatianBox — Protocollo 35 Minuti!', {
-      body: data.body || 'È l’ora del tuo allenamento vocale adriatico: 10m Shadowing + 15m Roleplay + 10m Drill!',
-      icon: '/icon.svg',
+
+  // Rich Dubro Notification with mood face avatar & CTA action button
+  if (data.type === 'SHOW_DUBRO_NOTIFICATION' && data.notification) {
+    const n = data.notification;
+    self.registration.showNotification(n.title, {
+      body: n.body,
+      icon: n.icon || '/dubro-angry.svg',
       badge: '/icon.svg',
-      tag: 'daily-study',
-      data: { url: '/' },
+      image: n.image || undefined,
+      tag: n.tag || `dubro-${n.category || 'push'}`,
+      renotify: true,
+      vibrate: [180, 70, 240],
+      actions: [
+        {
+          action: 'open_target',
+          title: n.cta || '🔥 Apri CroatianBox',
+        },
+      ],
+      data: { url: n.url || '/' },
     });
   }
 
-  if (data.type === 'TRIGGER_STREAK_SAVER') {
-    self.registration.showNotification('🔥 Salva la tua Serie su CroatianBox!', {
-      body: `Hai una serie attiva di ${data.streak || 1} giorni! Fai almeno un esercizio vocale prima di mezzanotte.`,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      tag: 'streak-saver',
-      data: { url: '/' },
-    });
-  }
+  // Persistent Xiaomi HyperOS Lockscreen / Shade Streak Widget Bar
+  if (data.type === 'UPDATE_PINNED_STREAK_BAR') {
+    const streak = data.streak || 1;
+    const todayMins = data.todayMins || 0;
+    const doneToday = todayMins >= 5;
+    const icon = doneToday ? '/dubro-sunglasses.svg' : '/dubro-angry.svg';
+    const title = doneToday
+      ? `🔥 ${streak} Giorni di Streak — Salva per oggi! (${todayMins}/35m)`
+      : `⚠️ Streak di ${streak} Giorni a Rischio! (${todayMins}/35m oggi)`;
+    const body = doneToday
+      ? 'Dubro è fiero di te, majstore! Tocca per fare altri XP rapidi.'
+      : 'Dubro ti osserva... Tocca qui per fare 2 minuti veloci e salvare la fiamma!';
 
-  if (data.type === 'TRIGGER_SLANG_OF_DAY') {
-    const pick = SLANG_PUSH_POOL[Math.floor(Math.random() * SLANG_PUSH_POOL.length)];
-    self.registration.showNotification(pick.title, {
-      body: pick.body,
-      icon: '/icon.svg',
+    self.registration.showNotification(title, {
+      body,
+      icon,
       badge: '/icon.svg',
-      tag: 'slang-day',
-      data: { url: '/slang' },
+      tag: 'croatianbox-pinned-streak-widget',
+      renotify: false,
+      silent: true,
+      requireInteraction: true,
+      actions: [
+        {
+          action: 'open_target',
+          title: doneToday ? '⚡ Continua (+XP)' : '🔥 Salva Streak Ora',
+        },
+      ],
+      data: { url: '/' },
     });
   }
 });

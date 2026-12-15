@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   KeyRound,
@@ -10,17 +11,150 @@ import {
   CheckCircle2,
   Sliders,
   Sparkles,
+  Smartphone,
+  Copy,
+  Flame,
+  Pin,
+  ExternalLink,
 } from 'lucide-react';
-import { db, exportDatabaseJSON, importDatabaseJSON } from '@/lib/db';
+import { db, exportDatabaseJSON, importDatabaseJSON, getTodayKey } from '@/lib/db';
+import {
+  NOTIFICATION_CATEGORIES,
+  DUBRO_NOTIFICATIONS_POOL,
+  pickDubroNotification,
+} from '@/lib/notificationsData';
 import { playCorrectSound, playErrorSound, playPopSound } from '@/lib/soundEffects';
 import DubroMascot from '@/components/DubroMascot';
 
 export default function SettingsPage() {
   const profile = useLiveQuery(() => (db ? db.profile.get('main') : null), []);
+  const todayActivity = useLiveQuery(() => (db ? db.daily_activity.get(getTodayKey()) : null), []);
   const fileInputRef = useRef(null);
 
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [previewPush, setPreviewPush] = useState(null);
+  const [widgetPreviewMood, setWidgetPreviewMood] = useState('angry'); // 'angry' | 'sunglasses'
+  const [originUrl, setOriginUrl] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setOriginUrl(window.location.origin);
+    }
+    setPreviewPush(pickDubroNotification({ category: 'passive_aggressive', streak: 7 }));
+  }, []);
+
+  const streak = profile?.streak || 1;
+  const xp = profile?.xp || 0;
+  const todayMins = Math.round(
+    (todayActivity?.readingMins || 0) +
+      (todayActivity?.roleplayMins || 0) +
+      (todayActivity?.drillMins || 0)
+  );
+
+  const liveWidgetUrl = `${originUrl || ''}/widget`;
+  const svgCardWidgetUrl = `${originUrl || ''}/api/widget?streak=${streak}&xp=${xp}&mins=${todayMins}`;
+  const kwgtJsonUrl = `${originUrl || ''}/api/widget?format=json&streak=${streak}&xp=${xp}&mins=${todayMins}`;
+
+  const copyText = async (txt, label) => {
+    playPopSound();
+    try {
+      await navigator.clipboard.writeText(txt);
+      playCorrectSound();
+      setStatusMsg(`${label} copiato negli appunti!`);
+    } catch {
+      setStatusMsg(txt);
+    }
+  };
+
+  const enableNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setStatusMsg('Notifiche Web non supportate su questo browser.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      await db.profile.update('main', {
+        notificationsEnabled: true,
+        stalkerMode: true,
+      });
+      playCorrectSound();
+      const firstNotif = pickDubroNotification({
+        category: 'passive_aggressive',
+        streak,
+      });
+      setPreviewPush(firstNotif);
+      setStatusMsg('Notifiche di Dubro attivate! Guarda la tendina notifiche.');
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        reg.active?.postMessage({
+          type: 'SHOW_DUBRO_NOTIFICATION',
+          notification: firstNotif,
+        });
+      }
+    } else {
+      setStatusMsg('Permesso notifiche negato dal browser.');
+    }
+  };
+
+  const triggerCategoryNotification = async (categoryId) => {
+    playPopSound();
+    const chosen = pickDubroNotification({
+      category: categoryId,
+      streak,
+    });
+    setPreviewPush(chosen);
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission !== 'granted') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          setStatusMsg('Anteprima mostrata qui sotto (abilita i permessi per riceverla anche su Android/HyperOS!).');
+          return;
+        }
+        await db.profile.update('main', { notificationsEnabled: true });
+      }
+
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        reg.active?.postMessage({
+          type: 'SHOW_DUBRO_NOTIFICATION',
+          notification: chosen,
+        });
+        playCorrectSound();
+        setStatusMsg('Notifica reale inviata con la faccia di Dubro!');
+      }
+    }
+  };
+
+  const togglePinnedStreakBar = async () => {
+    if (!db || !profile) return;
+    playPopSound();
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setStatusMsg('Concedi il permesso notifiche per fissare la barra Streak su Xiaomi HyperOS.');
+        return;
+      }
+    }
+    const next = !profile.pinnedStreakBar;
+    await db.profile.update('main', {
+      pinnedStreakBar: next,
+      notificationsEnabled: true,
+    });
+    if (next && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      reg.active?.postMessage({
+        type: 'UPDATE_PINNED_STREAK_BAR',
+        streak,
+        todayMins,
+      });
+      playCorrectSound();
+      setStatusMsg('Barra Streak Fissa attivata nella tendina e Lockscreen del tuo Xiaomi!');
+    } else {
+      setStatusMsg('Barra Streak Fissa disattivata.');
+    }
+  };
 
   const saveCustomKey = async (e) => {
     e.preventDefault();
@@ -35,7 +169,7 @@ export default function SettingsPage() {
     if (!db) return;
     await db.profile.update('main', { customApiKey: '' });
     playPopSound();
-    setStatusMsg('Chiave locale rimossa (verrà usata GEMINI_API_KEY di Vercel o la modalità 100% Offline).');
+    setStatusMsg('Chiave locale rimossa.');
   };
 
   const handleExportBackup = async () => {
@@ -60,82 +194,313 @@ export default function SettingsPage() {
       const text = await file.text();
       await importDatabaseJSON(text);
       playCorrectSound();
-      setStatusMsg('Progresso ripristinato al 100% dal file JSON!');
+      setStatusMsg('Progresso ripristinato al 100%!');
     } catch (err) {
       playErrorSound();
       setStatusMsg(`Errore importazione: ${err.message}`);
     }
   };
 
-  const enableNotifications = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setStatusMsg('Notifiche Web non supportate su questo browser.');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      await db.profile.update('main', { notificationsEnabled: true });
-      playCorrectSound();
-      setStatusMsg('Notifiche attivate! Riceverai promemoria 35m e Slang del Giorno.');
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.ready;
-        reg.active?.postMessage({ type: 'TRIGGER_SLANG_OF_DAY' });
-      }
-    } else {
-      setStatusMsg('Permesso notifiche negato dal browser.');
-    }
-  };
-
-  const sendTestPush = async (type) => {
-    playPopSound();
-    if ('serviceWorker' in navigator && Notification.permission === 'granted') {
-      const reg = await navigator.serviceWorker.ready;
-      reg.active?.postMessage({ type, streak: profile?.streak || 1 });
-      setStatusMsg('Notifica inviata tramite Service Worker!');
-    } else {
-      await enableNotifications();
-    }
-  };
-
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 max-w-full overflow-x-hidden">
+      {/* Header */}
       <div className="card-surface p-4 flex items-center gap-3">
-        <DubroMascot mood="happy" size={68} />
-        <div>
-          <span className="text-[10px] font-black uppercase text-[#00A896]">
-            PWA Offline-First & Cloud AI
+        <DubroMascot mood="angry" size={76} />
+        <div className="min-w-0 flex-1">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FF5A36] text-white text-[10px] font-black uppercase">
+            Xiaomi 17T Pro · Notifiche & Backup
           </span>
-          <h1 className="text-xl font-black">Impostazioni & Backup</h1>
-          <p className="text-xs font-bold text-slate-500">
-            Tutti i tuoi progressi risiedono sul dispositivo in IndexedDB (compatibile Vercel 100%).
+          <h1 className="text-lg font-black leading-tight mt-1">
+            Dubro Stalker, Widget Streak & Impostazioni
+          </h1>
+          <p className="text-xs font-bold text-slate-500 mt-0.5">
+            Configura le notifiche passivo-aggressive alla Duolingo e aggiungi il Widget Streak sulla Home del tuo Xiaomi!
           </p>
         </div>
       </div>
 
       {statusMsg && (
-        <div className="p-3.5 rounded-2xl bg-[#58CC02]/15 border-2 border-[#58CC02] text-xs font-black flex items-center gap-2">
+        <div className="p-3.5 rounded-2xl bg-[#D7FFB8] dark:bg-[#58CC02]/20 border-2 border-[#58CC02] text-xs font-black flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#58CC02] shrink-0" />
-          <span>{statusMsg}</span>
+          <span className="break-words min-w-0">{statusMsg}</span>
         </div>
       )}
 
-      {/* 1-Tap JSON Backup Export / Import */}
-      <div className="card-surface p-4 space-y-3">
+      {/* =====================================================================
+          1. XIAOMI 17T PRO (HYPEROS) HOME STREAK WIDGET STUDIO
+         ===================================================================== */}
+      <section className="card-surface p-4 space-y-4 border-2 border-[#FF5A36]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-black text-sm flex items-center gap-2">
+            <Smartphone className="w-5 h-5 text-[#FF5A36] shrink-0" />
+            Widget Streak per Xiaomi 17T Pro (HyperOS)
+          </h2>
+          <span className="stat-pill text-[#FF5A36]">4x2 / 2x2</span>
+        </div>
+
+        {/* Interactive Live Widget Preview inside Settings */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-[11px] font-black text-slate-400">
+            <span>ANTEPRIMA WIDGET HOME XIAOMI:</span>
+            <div className="flex gap-1">
+              <button
+                onClick={() => {
+                  playPopSound();
+                  setWidgetPreviewMood('angry');
+                }}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                  widgetPreviewMood === 'angry'
+                    ? 'bg-[#FF4B4B] text-white'
+                    : 'bg-slate-200 dark:bg-slate-800'
+                }`}
+              >
+                😡 A Rischio
+              </button>
+              <button
+                onClick={() => {
+                  playPopSound();
+                  setWidgetPreviewMood('sunglasses');
+                }}
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
+                  widgetPreviewMood === 'sunglasses'
+                    ? 'bg-[#00C4B4] text-white'
+                    : 'bg-slate-200 dark:bg-slate-800'
+                }`}
+              >
+                😎 Serie Salva
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={`rounded-3xl p-4 text-white shadow-lg flex items-center gap-3.5 bg-gradient-to-br ${
+              widgetPreviewMood === 'angry'
+                ? 'from-[#FF4B4B] to-[#991B1B]'
+                : 'from-[#00C4B4] to-[#028090]'
+            }`}
+          >
+            <DubroMascot mood={widgetPreviewMood} size={78} />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-2xl font-black flex items-center gap-1">
+                  <Flame className="w-6 h-6 text-[#FFC800] fill-[#FFC800]" />
+                  {streak} {streak === 1 ? 'Giorno' : 'Giorni'}
+                </span>
+                <span className="text-[10px] font-black bg-black/25 px-2 py-0.5 rounded-full text-[#FFC800]">
+                  {xp} XP
+                </span>
+              </div>
+              <p className="text-xs font-extrabold leading-snug">
+                {widgetPreviewMood === 'angry'
+                  ? 'Dubro ti fissa. Fai 2 min ORA o la fiamma muore!'
+                  : 'Svaka čast! Oggi la tua fiamma è al sicuro!'}
+              </p>
+              <div className="h-2.5 rounded-full bg-black/25 overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    widgetPreviewMood === 'angry' ? 'w-1/6 bg-[#FFC800]' : 'w-full bg-[#58CC02]'
+                  }`}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3 Concrete Methods to Put it on Xiaomi 17T Pro Home Screen */}
+        <div className="space-y-2.5 text-xs">
+          {/* Method A: True 4x2 Live Web Widget on HyperOS Home */}
+          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
+            <span className="font-black text-[#00A896] block">
+              🅰️ Metodo Consigliato (Vero Widget 4x2 sulla Home Xiaomi):
+            </span>
+            <p className="font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+              1. Scarica gratis dal Play Store <strong>"Web Widget"</strong> (o <strong>"Widgetify"</strong>).<br />
+              2. Pizzica la Home del tuo <strong>Xiaomi 17T Pro</strong> → <em>Widget</em> → trascina Web Widget 4x2 sulla Home.<br />
+              3. Incolla questo link dedicato (è sincronizzato con la tua streak e cambia faccia da solo durante la giornata!):
+            </p>
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => copyText(liveWidgetUrl, 'URL Widget Live')}
+                className="flex-1 btn-adriatic min-h-[40px] py-2 text-xs"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copia URL Widget
+              </button>
+              <Link
+                href="/widget"
+                className="btn-neutral min-h-[40px] py-2 px-3 text-xs"
+                title="Apri vista widget"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+
+          {/* Method B: Zero Extra Apps — HyperOS Lockscreen Pinned Streak Bar + Home Shortcut */}
+          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
+            <span className="font-black text-[#FF5A36] block">
+              🅱️ Metodo Zero App Esterne (Lockscreen Xiaomi + Scorciatoia Home):
+            </span>
+            <p className="font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
+              • Attiva qui sotto la <strong>Barra Streak Fissa</strong>: resta sempre visibile sulla Lockscreen e tendina HyperOS con la faccia di Dubro!<br />
+              • Inoltre, dopo aver installato la PWA su Chrome (<em>Aggiungi a schermata Home</em>), tieni premuta l’icona CroatianBox sul tuo Xiaomi 17T Pro e trascina fuori il pulsante <strong>"🔥 Salva la Streak Ora"</strong>!
+            </p>
+            <button
+              onClick={togglePinnedStreakBar}
+              className={`w-full min-h-[42px] py-2 text-xs ${
+                profile?.pinnedStreakBar ? 'btn-green' : 'btn-flame'
+              }`}
+            >
+              <Pin className="w-4 h-4" />
+              {profile?.pinnedStreakBar
+                ? 'Barra Streak Fissa su Xiaomi: ATTIVA ✓'
+                : 'Fissa Barra Streak Live su Lockscreen Xiaomi'}
+            </button>
+          </div>
+
+          {/* Method C: For KWGT Pro Power Users on Xiaomi */}
+          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
+            <span className="font-black text-[#8638BD] dark:text-[#CE82FF] block">
+              🅲 Usi KWGT sul tuo Xiaomi 17T Pro?
+            </span>
+            <p className="font-bold text-slate-600 dark:text-slate-300">
+              Abbiamo creato sia la Card Grafica SVG dinamica sia il feed JSON nativo per KWGT:
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={() => copyText(svgCardWidgetUrl, 'URL Card Grafica Widget')}
+                className="btn-neutral min-h-[38px] py-1.5 text-[11px]"
+              >
+                <Copy className="w-3.5 h-3.5" /> Card SVG
+              </button>
+              <button
+                onClick={() => copyText(kwgtJsonUrl, 'URL JSON KWGT')}
+                className="btn-neutral min-h-[38px] py-1.5 text-[11px]"
+              >
+                <Copy className="w-3.5 h-3.5" /> Feed JSON KWGT
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          2. PASSIVE-AGGRESSIVE DUOLINGO-STYLE DUBRO NOTIFICATIONS CENTER
+         ===================================================================== */}
+      <section className="card-surface p-4 space-y-4 border-2 border-[#FFC800]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-black text-sm flex items-center gap-2">
+            <Bell className="w-5 h-5 text-[#F59E0B] shrink-0" />
+            Notifiche di Dubro ({DUBRO_NOTIFICATIONS_POOL.length} Varianti!)
+          </h2>
+          <span className="stat-pill text-[#58CC02]">Stile Duo</span>
+        </div>
+
+        {/* Live Simulated Android / HyperOS Notification Banner Preview */}
+        {previewPush && (
+          <div className="p-3.5 rounded-3xl bg-[#0F172A] text-white border-2 border-slate-700 shadow-lg space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+              <span>ANTEPRIMA NOTIFICA HYPEROS · ADESSO</span>
+              <span className="text-[#FFC800]">CroatianBox</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <DubroMascot mood={previewPush.mood} size={58} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black leading-snug">{previewPush.title}</p>
+                <p className="text-[11px] font-bold text-slate-300 mt-0.5 leading-snug">
+                  {previewPush.body}
+                </p>
+              </div>
+            </div>
+            <div className="pt-1 flex justify-end">
+              <Link
+                href={previewPush.url || '/'}
+                className="px-3 py-1 rounded-xl bg-[#58CC02] text-white font-black text-[11px]"
+              >
+                {previewPush.cta} →
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* Schedule & Stalker Mode Controls */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800">
+            <span className="text-xs font-extrabold">Orario principale allenamento:</span>
+            <input
+              type="time"
+              value={profile?.dailyReminderTime || '19:00'}
+              onChange={(e) => db.profile.update('main', { dailyReminderTime: e.target.value })}
+              className="p-1.5 rounded-xl bg-white dark:bg-slate-900 font-black text-xs border border-slate-300 dark:border-slate-700"
+            />
+          </div>
+
+          <button
+            onClick={async () => {
+              playPopSound();
+              await db.profile.update('main', {
+                stalkerMode: profile?.stalkerMode === false,
+              });
+            }}
+            className="w-full p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between text-xs font-extrabold"
+          >
+            <span>🦅 Modalità Stalker (09:30 · 14:30 · Sera · 22:00 SOS)</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                profile?.stalkerMode !== false
+                  ? 'bg-[#58CC02] text-white'
+                  : 'bg-slate-300 text-slate-700'
+              }`}
+            >
+              {profile?.stalkerMode !== false ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button onClick={enableNotifications} className="w-full btn-gold text-xs">
+            <Bell className="w-4 h-4" />
+            {profile?.notificationsEnabled
+              ? 'Notifiche Push Attive ✓ (Tocca per testare)'
+              : 'Attiva Notifiche con la Faccia di Dubro'}
+          </button>
+        </div>
+
+        {/* Test All 5 Categories of Dubro Notifications */}
+        <div className="space-y-2">
+          <span className="text-[11px] font-black uppercase text-slate-400 block">
+            Tocca una categoria per ricevere e vedere una notifica casuale:
+          </span>
+          <div className="grid grid-cols-1 gap-1.5">
+            {NOTIFICATION_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                onClick={() => triggerCategoryNotification(cat.id)}
+                className="btn-neutral justify-between min-h-[42px] py-2 px-3 text-xs"
+              >
+                <span className="truncate">{cat.label}</span>
+                <span className="text-[10px] font-black text-[#00A896] shrink-0">
+                  Prova Push →
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          3. 1-TAP JSON BACKUP & DEVICE SYNC
+         ===================================================================== */}
+      <section className="card-surface p-4 space-y-3">
         <h2 className="font-black text-sm flex items-center gap-2">
-          <Download className="w-4 h-4 text-[#00A896]" /> 1-Tap Backup & Trasferimento Dispositivo
+          <Download className="w-4 h-4 text-[#00C4B4]" /> 1-Tap Backup & Trasferimento PC ↔ Xiaomi
         </h2>
         <p className="text-xs font-bold text-slate-500">
-          Esporta o importa in un tocco XP, Serie, 18 Unità, Vault SM-2 e Sessioni Roleplay.
+          Esporta o importa tutti i tuoi progressi (26 Unità, Streak, Gemme, Vault SRS e Roleplay).
         </p>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2">
           <button onClick={handleExportBackup} className="btn-adriatic text-xs">
             <Download className="w-4 h-4" /> Esporta JSON
           </button>
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="btn-neutral text-xs"
-          >
-            <Upload className="w-4 h-4 text-[#00A896]" /> Importa JSON
+          <button onClick={() => fileInputRef.current?.click()} className="btn-neutral text-xs">
+            <Upload className="w-4 h-4 text-[#00C4B4]" /> Importa JSON
           </button>
           <input
             ref={fileInputRef}
@@ -145,21 +510,48 @@ export default function SettingsPage() {
             className="hidden"
           />
         </div>
-      </div>
+      </section>
 
-      {/* Optional Gemini API Key Fallback Setup */}
-      <div className="card-surface p-4 space-y-3 border-2 border-[#FFB703]/60">
-        <div className="flex items-center justify-between">
+      {/* =====================================================================
+          4. VOICE TTS SPEED & GEMINI API FALLBACK
+         ===================================================================== */}
+      <section className="card-surface p-4 space-y-3">
+        <h2 className="font-black text-sm flex items-center gap-2">
+          <Sliders className="w-4 h-4 text-[#1CB0F6]" /> Velocità Voce Croata (`hr-HR`)
+        </h2>
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { rate: 0.75, label: '0.75x Lento' },
+            { rate: 0.9, label: '0.9x Chiaro' },
+            { rate: 1.05, label: '1.05x Nativo' },
+          ].map((opt) => (
+            <button
+              key={opt.rate}
+              onClick={async () => {
+                playPopSound();
+                await db.profile.update('main', { speechRate: opt.rate });
+              }}
+              className={`py-2.5 rounded-2xl text-xs font-black border-2 border-b-4 ${
+                profile?.speechRate === opt.rate
+                  ? 'bg-[#1CB0F6] text-white border-[#1180B5]'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card-surface p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-black text-sm flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#FFB703]" /> Gemini AI Engine (2.5 Flash / Flash-Lite)
+            <KeyRound className="w-4 h-4 text-[#F59E0B]" /> Gemini API Key (Opzionale)
           </h2>
-          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#00A896]/15 text-[#00A896]">
-            {profile?.customApiKey ? 'Chiave Locale Attiva' : 'Env Vercel / Offline'}
+          <span className="stat-pill text-[#00A896]">
+            {profile?.customApiKey ? 'Locale Attiva' : 'Vercel / Offline'}
           </span>
         </div>
-        <p className="text-xs font-bold text-slate-500 leading-relaxed">
-          Se su Vercel hai già configurato <code>GEMINI_API_KEY</code>, non serve nulla! Altrimenti puoi incollare qui una chiave Gemini personale (salvata solo nel tuo IndexedDB locale):
-        </p>
 
         <form onSubmit={saveCustomKey} className="space-y-2">
           <input
@@ -168,10 +560,10 @@ export default function SettingsPage() {
             onChange={(e) => setApiKeyInput(e.target.value)}
             placeholder={
               profile?.customApiKey
-                ? '•••••••••••••••••••••••• (Chiave salvata)'
-                : 'Incolla AIzaSy... (Opzionale)'
+                ? '•••••••••••••••••••• (Chiave salvata)'
+                : 'Incolla AIzaSy... (se non impostata su Vercel)'
             }
-            className="w-full p-3 rounded-2xl text-xs font-bold bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700"
+            className="duo-input text-xs"
           />
           <div className="flex gap-2">
             <button
@@ -179,87 +571,16 @@ export default function SettingsPage() {
               disabled={!apiKeyInput.trim()}
               className="flex-1 btn-gold text-xs disabled:opacity-40"
             >
-              Salva Chiave Locale
+              <Sparkles className="w-4 h-4" /> Salva Chiave
             </button>
             {profile?.customApiKey && (
-              <button
-                type="button"
-                onClick={clearCustomKey}
-                className="btn-neutral text-xs px-3"
-              >
+              <button type="button" onClick={clearCustomKey} className="btn-neutral text-xs px-3">
                 Rimuovi
               </button>
             )}
           </div>
         </form>
-      </div>
-
-      {/* Speech Speed & Preferences */}
-      <div className="card-surface p-4 space-y-3">
-        <h2 className="font-black text-sm flex items-center gap-2">
-          <Sliders className="w-4 h-4 text-[#8338EC]" /> Velocità Voce TTS Croata (`hr-HR`)
-        </h2>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { rate: 0.75, label: '0.75x Lento' },
-            { rate: 1.0, label: '1.0x Normale' },
-            { rate: 1.15, label: '1.15x Nativo Fast' },
-          ].map((opt) => (
-            <button
-              key={opt.rate}
-              onClick={async () => {
-                playPopSound();
-                await db.profile.update('main', { speechRate: opt.rate });
-              }}
-              className={`py-2.5 rounded-2xl text-xs font-black border-2 ${
-                profile?.speechRate === opt.rate
-                  ? 'bg-[#00A896] text-white border-[#028090]'
-                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* PWA Scheduled Web Notifications */}
-      <div className="card-surface p-4 space-y-3">
-        <h2 className="font-black text-sm flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[#FF5A36]" /> Notifiche Push PWA & Slang del Giorno
-        </h2>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-500">Orario promemoria 35 minuti:</span>
-          <input
-            type="time"
-            value={profile?.dailyReminderTime || '19:00'}
-            onChange={(e) => db.profile.update('main', { dailyReminderTime: e.target.value })}
-            className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-black text-xs"
-          />
-        </div>
-
-        <button onClick={enableNotifications} className="w-full btn-flame text-xs">
-          <Bell className="w-4 h-4" />
-          {profile?.notificationsEnabled
-            ? 'Notifiche Push Attive ✓'
-            : 'Attiva Promemoria Giornalieri & Salva-Serie'}
-        </button>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            onClick={() => sendTestPush('TRIGGER_SLANG_OF_DAY')}
-            className="btn-spicy text-[11px] py-2"
-          >
-            <Sparkles className="w-3.5 h-3.5" /> Testa Push "Slang del Giorno"
-          </button>
-          <button
-            onClick={() => sendTestPush('TRIGGER_STREAK_SAVER')}
-            className="btn-neutral text-[11px] py-2"
-          >
-            🔥 Testa Alert Salva-Serie
-          </button>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }

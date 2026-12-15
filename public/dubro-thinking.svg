@@ -1,0 +1,25 @@
+<svg width="256" height="256" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="thBg" x1="20" y1="15" x2="180" y2="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1CB0F6"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <clipPath id="clipT"><circle cx="100" cy="100" r="90"/></clipPath>
+  </defs>
+  <circle cx="100" cy="100" r="90" fill="url(#thBg)"/>
+  <g clip-path="url(#clipT)">
+    <path d="M62 82 C 62 50, 138 50, 138 82 C 138 102, 146 125, 148 155 C 150 182, 130 198, 100 198 C 70 198, 50 182, 52 155 C 54 125, 62 102, 62 82 Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+    <rect x="61" y="122" width="78" height="18" rx="9" fill="#FFFFFF" stroke="#0F172A" stroke-width="3"/>
+    <rect x="65" y="124" width="11" height="7" fill="#EF4444"/>
+    <rect x="88" y="124" width="11" height="7" fill="#EF4444"/>
+    <rect x="111" y="124" width="11" height="7" fill="#EF4444"/>
+    <circle cx="80" cy="80" r="7" fill="#0F172A"/>
+    <circle cx="83" cy="77" r="2.5" fill="#FFFFFF"/>
+    <circle cx="120" cy="80" r="7" fill="#0F172A"/>
+    <circle cx="123" cy="77" r="2.5" fill="#FFFFFF"/>
+    <path d="M73 71 L 87 68" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+    <path d="M113 65 Q 120 60, 127 66" stroke="#475569" stroke-width="3" stroke-linecap="round" fill="none"/>
+    <path d="M83 96 C 83 89, 117 89, 117 96 C 117 104, 107 112, 100 112 C 93 112, 83 104, 83 96 Z" fill="#FFD166" stroke="#B45309" stroke-width="2.5"/>
+  </g>
+  <circle cx="100" cy="100" r="90" stroke="#FFFFFF" stroke-width="5" fill="none"/>
+</svg>

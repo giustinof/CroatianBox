@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -18,7 +18,8 @@ import {
   Gem,
   BarChart3,
 } from 'lucide-react';
-import { db, ensureSeeded } from '@/lib/db';
+import { db, ensureSeeded, getTodayKey } from '@/lib/db';
+import { pickDubroNotification } from '@/lib/notificationsData';
 import { initVoices } from '@/lib/speech';
 import { setSoundMuted, playPopSound } from '@/lib/soundEffects';
 import { BrandLogo } from './DubroMascot';
@@ -34,8 +35,10 @@ const NAV_ITEMS = [
 export default function AppShell({ children }) {
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const lastFiredMinuteRef = useRef('');
 
   const profile = useLiveQuery(() => (db ? db.profile.get('main') : null), []);
+  const todayActivity = useLiveQuery(() => (db ? db.daily_activity.get(getTodayKey()) : null), []);
 
   useEffect(() => {
     let mounted = true;
@@ -63,6 +66,69 @@ export default function AppShell({ children }) {
     }
   }, [profile]);
 
+  // Auto-sync HyperOS / Android Pinned Streak Bar whenever today's study minutes change
+  useEffect(() => {
+    if (!profile?.pinnedStreakBar || typeof window === 'undefined') return;
+    if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') return;
+
+    const todayMins = Math.round(
+      (todayActivity?.readingMins || 0) +
+        (todayActivity?.roleplayMins || 0) +
+        (todayActivity?.drillMins || 0)
+    );
+
+    navigator.serviceWorker.ready.then((reg) => {
+      reg.active?.postMessage({
+        type: 'UPDATE_PINNED_STREAK_BAR',
+        streak: profile.streak || 1,
+        todayMins,
+      });
+    });
+  }, [profile?.pinnedStreakBar, profile?.streak, todayActivity]);
+
+  // Multi-Slot Smart Duolingo-Style Dubro Scheduler
+  useEffect(() => {
+    if (!profile?.notificationsEnabled || typeof window === 'undefined') return;
+
+    const timer = setInterval(() => {
+      if (Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      if (lastFiredMinuteRef.current === hhmm) return;
+
+      const todayXp = todayActivity?.xp || 0;
+      const stalkerMode = profile.stalkerMode !== false;
+
+      let chosenCategory = null;
+      if (hhmm === (profile.dailyReminderTime || '19:00')) {
+        chosenCategory = todayXp === 0 ? 'passive_aggressive' : 'spicy_slang';
+      } else if (stalkerMode && hhmm === '09:30' && todayXp === 0) {
+        chosenCategory = 'micro_win';
+      } else if (stalkerMode && hhmm === '14:30' && todayXp === 0) {
+        chosenCategory = 'balkan_guilt';
+      } else if (stalkerMode && hhmm === '22:00' && todayXp === 0) {
+        chosenCategory = 'streak_danger';
+      }
+
+      if (chosenCategory) {
+        lastFiredMinuteRef.current = hhmm;
+        const notification = pickDubroNotification({
+          category: chosenCategory,
+          streak: profile.streak || 1,
+        });
+        navigator.serviceWorker.ready.then((reg) => {
+          reg.active?.postMessage({
+            type: 'SHOW_DUBRO_NOTIFICATION',
+            notification,
+          });
+        });
+      }
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [profile?.notificationsEnabled, profile?.dailyReminderTime, profile?.stalkerMode, profile?.streak, todayActivity?.xp]);
+
   const toggleDark = async () => {
     if (!db || !profile) return;
     playPopSound();
@@ -83,17 +149,19 @@ export default function AppShell({ children }) {
     await db.profile.update('main', { regionalMode: next });
   };
 
+  // Chrome-less full-bleed mode for Xiaomi 17T Pro Home Screen Live Web Widget (/widget)
+  if (pathname === '/widget') {
+    return <>{ready ? children : null}</>;
+  }
+
   const isLessonScreen = pathname?.startsWith('/lesson/');
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden flex flex-col items-center bg-[#E9F0F7] dark:bg-[#060B19]">
-      {/* Strict Viewport-Contained Mobile Frame (Zero Horizontal Overflow) */}
       <div className="w-full max-w-lg min-h-screen overflow-x-hidden flex flex-col bg-[#F4F8FB] dark:bg-[#0B132B] shadow-2xl relative">
-        {/* Duolingo-Inspired Capsule HUD Header (Fits 320px-430px with zero overflow) */}
         {!isLessonScreen && (
           <header className="sticky top-0 z-30 backdrop-blur-md bg-[#F4F8FB]/95 dark:bg-[#0B132B]/95 border-b-2 border-slate-200/90 dark:border-slate-800 px-3 py-2">
             <div className="flex items-center justify-between gap-1.5 max-w-full">
-              {/* Brand + Flag Mode Toggle */}
               <div className="flex items-center gap-1.5 min-w-0">
                 <Link href="/" className="flex items-center gap-1.5 shrink-0">
                   <BrandLogo size={30} />
@@ -107,7 +175,6 @@ export default function AppShell({ children }) {
                 </button>
               </div>
 
-              {/* Game Capsule Counters (Streak, Gems, Stats, Settings) */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <div className="stat-pill text-[#FF5A36]" title="Serie giornaliera">
                   <Flame className="w-3.5 h-3.5 fill-current" />
@@ -127,7 +194,7 @@ export default function AppShell({ children }) {
                       ? 'bg-[#FFC800] text-[#1E293B] border-[#CC9200]'
                       : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
-                  title="Statistiche & Vault"
+                  title="Statistiche"
                 >
                   <BarChart3 className="w-4 h-4" />
                 </Link>
@@ -164,7 +231,7 @@ export default function AppShell({ children }) {
                       ? 'bg-[#00C4B4] text-white border-[#028090]'
                       : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                   }`}
-                  aria-label="Impostazioni"
+                  aria-label="Impostazioni, Notifiche & Widget Xiaomi"
                 >
                   <Settings className="w-4 h-4" />
                 </Link>
@@ -173,7 +240,6 @@ export default function AppShell({ children }) {
           </header>
         )}
 
-        {/* Main Viewport-Safe Content */}
         <main
           className={`flex-1 w-full max-w-full overflow-x-hidden px-3.5 pt-3 ${
             isLessonScreen ? 'pb-8' : 'pb-24'
@@ -191,7 +257,6 @@ export default function AppShell({ children }) {
           )}
         </main>
 
-        {/* Playful Duolingo-Style Bottom Thumb-Zone Navigation (Zero Overflow) */}
         {!isLessonScreen && (
           <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-40 bg-white/95 dark:bg-[#111A33]/95 backdrop-blur-md border-t-2 border-slate-200 dark:border-slate-800 px-2 py-1.5">
             <div className="grid grid-cols-5 gap-1">
