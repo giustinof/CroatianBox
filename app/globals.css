@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    @apply bg-[#F4F8FB] text-[#1E293B] dark:bg-[#0B132B] dark:text-[#F8FAFC] antialiased selection:bg-[#00C4B4]/25 overflow-x-hidden max-w-full;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  /* Playful Duolingo-Style Chunky 3D Buttons */
+  .btn-adriatic {
+    @apply bg-[#00C4B4] hover:bg-[#00b5a6] text-white font-black tracking-wide rounded-2xl border-2 border-[#00A896] border-b-[5px] border-b-[#028090] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-green {
+    @apply bg-[#58CC02] hover:bg-[#4eb800] text-white font-black tracking-wide rounded-2xl border-2 border-[#46A302] border-b-[5px] border-b-[#3B8C00] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-flame {
+    @apply bg-[#FF5A36] hover:bg-[#f24d29] text-white font-black tracking-wide rounded-2xl border-2 border-[#E04624] border-b-[5px] border-b-[#C93B1B] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-gold {
+    @apply bg-[#FFC800] hover:bg-[#f2be00] text-[#1E293B] font-black tracking-wide rounded-2xl border-2 border-[#E5B400] border-b-[5px] border-b-[#CC9200] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-spicy {
+    @apply bg-[#CE82FF] hover:bg-[#c069fa] text-white font-black tracking-wide rounded-2xl border-2 border-[#A559D9] border-b-[5px] border-b-[#8638BD] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-sky {
+    @apply bg-[#1CB0F6] hover:bg-[#149ee0] text-white font-black tracking-wide rounded-2xl border-2 border-[#1899D6] border-b-[5px] border-b-[#1180B5] active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none shadow-sm;
+  }
+  .btn-neutral {
+    @apply bg-white dark:bg-[#16213E] text-[#334155] dark:text-slate-100 font-extrabold rounded-2xl border-2 border-slate-200 dark:border-slate-700 border-b-[5px] border-b-slate-300 dark:border-b-slate-800 active:translate-y-[3px] active:border-b-[2px] transition-all min-h-[48px] flex items-center justify-center gap-2 px-4 select-none;
+  }
+
+  /* Playful Tactile Cards (Duolingo / Casual Game UI Reference) */
+  .card-surface {
+    @apply bg-white dark:bg-[#16213E] rounded-3xl border-2 border-slate-200 dark:border-slate-700/90 border-b-[5px] border-b-slate-200/95 dark:border-b-slate-800;
+  }
+
+  /* Top Stat Capsule Pills (inspired by reference images 1 & 2) */
+  .stat-pill {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-[#16213E] border-2 border-slate-200 dark:border-slate-700 border-b-[3px] font-black text-xs select-none shrink-0;
+  }
+
+  /* Playful Input Box (inspired by reference image 2) */
+  .duo-input {
+    @apply w-full rounded-2xl px-4 py-3 text-sm font-extrabold bg-[#F8FAFC] dark:bg-[#0F172A] border-2 border-slate-300 dark:border-slate-700 border-b-4 focus:outline-none focus:border-[#1CB0F6] focus:bg-white dark:focus:bg-[#16213E] transition-all;
+  }
+}
+
+/* Hide ugly scrollbars & guarantee no horizontal overflow */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

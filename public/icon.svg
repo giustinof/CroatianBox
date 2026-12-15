@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00C2AE"/>
+      <stop offset="100%" stop-color="#028090"/>
+    </linearGradient>
+    <linearGradient id="boxLid" x1="96" y1="128" x2="416" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00D9C0"/>
+      <stop offset="100%" stop-color="#00A896"/>
+    </linearGradient>
+    <linearGradient id="goldBolt" x1="220" y1="160" x2="310" y2="370" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE169"/>
+      <stop offset="100%" stop-color="#FFB703"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App Icon Rounded Background -->
+  <rect width="512" height="512" rx="116" fill="#0B132B"/>
+  <rect x="20" y="20" width="472" height="472" rx="98" fill="url(#bgGrad)"/>
+
+  <!-- Treasure / Lesson Box Base Shadow -->
+  <rect x="86" y="220" width="340" height="206" rx="34" fill="#014F59"/>
+  <!-- Box Body -->
+  <rect x="86" y="204" width="340" height="206" rx="34" fill="#F7F9FC" stroke="#0B132B" stroke-width="14"/>
+
+  <!-- Subtle Croatian Red-White Checkerboard Trim along Top of Box Body -->
+  <g transform="translate(102, 212)">
+    <rect x="0" y="0" width="38" height="38" fill="#E63946"/>
+    <rect x="38" y="0" width="38" height="38" fill="#FFFFFF"/>
+    <rect x="76" y="0" width="38" height="38" fill="#E63946"/>
+    <rect x="114" y="0" width="38" height="38" fill="#FFFFFF"/>
+    <rect x="152" y="0" width="38" height="38" fill="#E63946"/>
+    <rect x="190" y="0" width="38" height="38" fill="#FFFFFF"/>
+    <rect x="228" y="0" width="38" height="38" fill="#E63946"/>
+    <rect x="266" y="0" width="42" height="38" fill="#FFFFFF"/>
+    <rect x="0" y="38" width="38" height="24" fill="#FFFFFF"/>
+    <rect x="38" y="38" width="38" height="24" fill="#E63946"/>
+    <rect x="76" y="38" width="38" height="24" fill="#FFFFFF"/>
+    <rect x="114" y="38" width="38" height="24" fill="#E63946"/>
+    <rect x="152" y="38" width="38" height="24" fill="#FFFFFF"/>
+    <rect x="190" y="38" width="38" height="24" fill="#E63946"/>
+    <rect x="228" y="38" width="38" height="24" fill="#FFFFFF"/>
+    <rect x="266" y="38" width="42" height="24" fill="#E63946"/>
+  </g>
+
+  <!-- Treasure Box Arched Lid -->
+  <path d="M74 204C74 148 118 112 174 112H338C394 112 438 148 438 204H74Z" fill="url(#boxLid)" stroke="#0B132B" stroke-width="14" stroke-linejoin="round"/>
+  <!-- Gold Trim Bands -->
+  <rect x="140" y="112" width="26" height="92" fill="#FFB703" stroke="#0B132B" stroke-width="10"/>
+  <rect x="346" y="112" width="26" height="92" fill="#FFB703" stroke="#0B132B" stroke-width="10"/>
+
+  <!-- Central Golden Lightning Bolt Emblem -->
+  <circle cx="256" cy="296" r="78" fill="#0B132B"/>
+  <circle cx="256" cy="292" r="68" fill="#00A896"/>
+  <path d="M276 196L204 298H254L234 388L316 278H264L276 196Z" fill="url(#goldBolt)" stroke="#0B132B" stroke-width="12" stroke-linejoin="round"/>
+</svg>
