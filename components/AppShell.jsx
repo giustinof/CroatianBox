@@ -267,7 +267,9 @@ export default function AppShell({ children }) {
                   (pathname === '/roleplay' ||
                     pathname === '/slang' ||
                     pathname === '/vault' ||
-                    pathname === '/audio-walk');
+                    pathname === '/audio-walk' ||
+                    pathname === '/podcast' ||
+                    pathname === '/music');
                 const active = pathname === item.href || isVoiceCluster;
 
                 return (

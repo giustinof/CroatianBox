@@ -19,6 +19,11 @@ import {
 } from 'lucide-react';
 import { db, exportDatabaseJSON, importDatabaseJSON, getTodayKey } from '@/lib/db';
 import {
+  isNativeAndroidApp,
+  syncXiaomiNativeWidget,
+  updateXiaomiDynamicIsland,
+} from '@/lib/nativeBridge';
+import {
   NOTIFICATION_CATEGORIES,
   DUBRO_NOTIFICATIONS_POOL,
   pickDubroNotification,
@@ -306,9 +311,71 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* 3 Concrete Methods to Put it on Xiaomi 17T Pro Home Screen */}
+        {/* Native APK Proprietary Widget + HyperOS Dynamic Island + Web Fallbacks */}
         <div className="space-y-2.5 text-xs">
-          {/* Method A: True 4x2 Live Web Widget on HyperOS Home */}
+          {/* Method 0: Proprietary Native APK Widget & HyperOS Dynamic Island */}
+          <div className="p-3.5 rounded-2xl bg-[#58CC02]/15 border-2 border-[#58CC02] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-black text-[#3B8C00] dark:text-[#58CC02]">
+                👑 APK Nativo Xiaomi 17T Pro (Widget Proprietario + Dynamic Island)
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-[#58CC02] text-white text-[10px] font-black">
+                {isNativeAndroidApp() ? 'APK ATTIVO' : 'PRONTO IN /android'}
+              </span>
+            </div>
+            <p className="font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+              Installando l’<strong>APK Nativo CroatianBox</strong> (generato automaticamente su GitHub Actions o con <code>npm run apk:sync</code>), hai direttamente nel menu Widget di <strong>HyperOS</strong> il <strong>Widget Proprietario "CroatianBox Streak"</strong> (zero app esterne!) + la <strong>Dynamic Island (Active Capsule HyperOS)</strong> durante i Podcast!
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                onClick={async () => {
+                  playPopSound();
+                  const ok = await syncXiaomiNativeWidget({
+                    streak,
+                    xp,
+                    todayMins,
+                    cefr: profile?.cefr || 'A0',
+                    mood: todayMins >= 5 ? 'sunglasses' : 'angry',
+                    quote:
+                      todayMins >= 5
+                        ? 'Svaka čast! Fiamma salva!'
+                        : 'Dubro ti fissa! Salva la serie!',
+                  });
+                  setStatusMsg(
+                    ok
+                      ? 'Widget Proprietario Xiaomi aggiornato in tempo reale!'
+                      : 'Quando apri questa schermata dall’APK installato sullo Xiaomi 17T Pro, aggiorna istantaneamente il Widget Nativo!'
+                  );
+                }}
+                className="btn-green min-h-[40px] py-2 text-[11px]"
+              >
+                🔄 Sync Widget APK
+              </button>
+              <button
+                onClick={async () => {
+                  playPopSound();
+                  const ok = await updateXiaomiDynamicIsland({
+                    title: `🔥 ${streak} Giorni · CroatianBox`,
+                    subtitle: 'Podcast & Streak attiva su HyperOS Capsule',
+                    progress: Math.max(5, todayMins),
+                    maxProgress: 35,
+                    isPlaying: true,
+                    mood: 'sunglasses',
+                  });
+                  setStatusMsg(
+                    ok
+                      ? 'Capsula Dynamic Island HyperOS attivata!'
+                      : 'Test Dynamic Island pronto (attivo nativamente dentro l’APK su Xiaomi HyperOS)!'
+                  );
+                }}
+                className="btn-sky min-h-[40px] py-2 text-[11px]"
+              >
+                💊 Test Dynamic Island
+              </button>
+            </div>
+          </div>
+
+          {/* Method A: True 4x2 Live Web Widget on HyperOS Home (if using PWA without APK) */}
           <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
             <span className="font-black text-[#00A896] block">
               🅰️ Metodo Consigliato (Vero Widget 4x2 sulla Home Xiaomi):

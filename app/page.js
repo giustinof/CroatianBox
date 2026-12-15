@@ -313,31 +313,39 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Secondary Compact Pill Row: Slang Unfiltered, Vault SRS, Audio Walk */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* Secondary Full-Immersion Pill Grid: Podcast AI, Musica BCS, Slang, Vault SRS */}
+        <div className="grid grid-cols-2 gap-2">
+          <Link
+            href="/audio-walk"
+            onClick={() => playPopSound()}
+            className="btn-adriatic min-h-[44px] py-2 px-2.5 text-xs"
+          >
+            <Headphones className="w-4 h-4 shrink-0" />
+            <span className="truncate">Podcast AI (2-10m)</span>
+          </Link>
+          <Link
+            href="/music"
+            onClick={() => playPopSound()}
+            className="btn-green min-h-[44px] py-2 px-2.5 text-xs"
+          >
+            <Volume2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">Musica & Spotify</span>
+          </Link>
           <Link
             href="/slang"
             onClick={() => playPopSound()}
-            className="btn-spicy min-h-[42px] py-2 px-2 text-[11px]"
+            className="btn-spicy min-h-[42px] py-2 px-2.5 text-xs"
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Slang/Psovke</span>
+            <Sparkles className="w-4 h-4 shrink-0" />
+            <span className="truncate">Slang & Psovke</span>
           </Link>
           <Link
             href="/vault"
             onClick={() => playPopSound()}
-            className="btn-neutral min-h-[42px] py-2 px-2 text-[11px]"
+            className="btn-neutral min-h-[42px] py-2 px-2.5 text-xs"
           >
-            <BookMarked className="w-3.5 h-3.5 text-[#00C4B4] shrink-0" />
-            <span className="truncate">Vault SRS</span>
-          </Link>
-          <Link
-            href="/audio-walk"
-            onClick={() => playPopSound()}
-            className="btn-neutral min-h-[42px] py-2 px-2 text-[11px]"
-          >
-            <Headphones className="w-3.5 h-3.5 text-[#FF5A36] shrink-0" />
-            <span className="truncate">Audio Auto</span>
+            <BookMarked className="w-4 h-4 text-[#00C4B4] shrink-0" />
+            <span className="truncate">Vault Flashcard</span>
           </Link>
         </div>
       </section>
