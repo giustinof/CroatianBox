@@ -1,0 +1,31 @@
+// Gradle 8 Init Script: Forces Google Cloud Storage's official Maven Central Mirror
+// before any buildscript {} or project {} repository block is resolved.
+
+def GCS_MAVEN_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
+def REPO1_MAVEN = "https://repo1.maven.org/maven2/"
+
+allprojects {
+    buildscript {
+        repositories {
+            maven { url GCS_MAVEN_MIRROR }
+            maven { url REPO1_MAVEN }
+            google()
+        }
+    }
+    repositories {
+        maven { url GCS_MAVEN_MIRROR }
+        maven { url REPO1_MAVEN }
+        google()
+    }
+}
+
+settingsEvaluated { settings ->
+    settings.pluginManagement {
+        repositories {
+            maven { url GCS_MAVEN_MIRROR }
+            maven { url REPO1_MAVEN }
+            google()
+            gradlePluginPortal()
+        }
+    }
+}

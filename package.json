@@ -12,8 +12,8 @@
     "apk:open": "npx cap open android"
   },
   "dependencies": {
-    "@capacitor/android": "^9.2.0",
-    "@capacitor/core": "^9.2.0",
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@google/genai": "^1.0.0",
     "dexie": "^4.0.10",
     "dexie-react-hooks": "^1.1.7",
