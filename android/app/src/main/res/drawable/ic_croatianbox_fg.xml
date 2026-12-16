@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Treasure Box Body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#0F172A"
+        android:strokeWidth="3"
+        android:pathData="M28,46 h52 a6,6 0 0 1 6,6 v24 a6,6 0 0 1 -6,6 h-52 a6,6 0 0 1 -6,-6 v-24 a6,6 0 0 1 6,-6 z" />
+    <!-- Croatian Checkerboard Trim -->
+    <path android:fillColor="#EF4444" android:pathData="M28,48 h10 v8 h-10 z" />
+    <path android:fillColor="#EF4444" android:pathData="M48,48 h10 v8 h-10 z" />
+    <path android:fillColor="#EF4444" android:pathData="M68,48 h12 v8 h-12 z" />
+    <!-- Arched Lid -->
+    <path
+        android:fillColor="#00C4B4"
+        android:strokeColor="#0F172A"
+        android:strokeWidth="3"
+        android:pathData="M25,46 C25,34 34,28 45,28 H63 C74,28 83,34 83,46 Z" />
+    <!-- Center Dark Medallion + Golden Lightning -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M54,48 a14,14 0 1,0 0.01,0 z" />
+    <path
+        android:fillColor="#FFC800"
+        android:pathData="M57,43 L45,62 H54 L51,78 L65,58 H55 Z" />
+</vector>

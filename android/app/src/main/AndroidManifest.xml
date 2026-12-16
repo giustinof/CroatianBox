@@ -25,7 +25,20 @@
 
         </activity>
 
-        <!-- Proprietary Native Home Screen Streak Widget for Xiaomi 17T Pro (HyperOS) -->
+        <!-- Spotify-Style MediaSession & Native TTS ForegroundService (HyperOS Dynamic Island + Lockscreen) -->
+        <service
+            android:name=".CroatianBoxMediaService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Background Scheduled Dubro Passive-Aggressive Notifications -->
+        <receiver
+            android:name=".CroatianBoxAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Proprietary Native Blue Dubro Home Screen Streak Widget for Xiaomi 17T Pro (HyperOS) -->
         <receiver
             android:name=".CroatianBoxStreakWidgetProvider"
             android:label="CroatianBox Streak 🔥"
@@ -49,7 +62,7 @@
         </provider>
     </application>
 
-    <!-- Permissions for Voice Mic, Screen-Off Podcast Audio, and HyperOS Dynamic Island / Notifications -->
+    <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -57,4 +70,5 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 </manifest>

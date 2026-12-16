@@ -20,6 +20,13 @@ import {
 } from 'lucide-react';
 import { db, ensureSeeded, getTodayKey } from '@/lib/db';
 import { pickDubroNotification } from '@/lib/notificationsData';
+import {
+  isNativeAndroidApp,
+  isWebNotificationSupported,
+  syncXiaomiNativeWidget,
+  setNativePinnedStreakBar,
+  sendNativeDubroNotification,
+} from '@/lib/nativeBridge';
 import { initVoices } from '@/lib/speech';
 import { setSoundMuted, playPopSound } from '@/lib/soundEffects';
 import { BrandLogo } from './DubroMascot';
@@ -47,7 +54,7 @@ export default function AppShell({ children }) {
     });
     initVoices();
 
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isNativeAndroidApp()) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
     return () => {
@@ -66,35 +73,67 @@ export default function AppShell({ children }) {
     }
   }, [profile]);
 
-  // Auto-sync HyperOS / Android Pinned Streak Bar whenever today's study minutes change
+  // Always keep Native Blue Xiaomi Home Widget & Pinned Streak Bar synced (Safe in both APK & Web!)
   useEffect(() => {
-    if (!profile?.pinnedStreakBar || typeof window === 'undefined') return;
-    if (!('serviceWorker' in navigator) || Notification.permission !== 'granted') return;
+    if (!profile || typeof window === 'undefined') return;
 
     const todayMins = Math.round(
       (todayActivity?.readingMins || 0) +
         (todayActivity?.roleplayMins || 0) +
         (todayActivity?.drillMins || 0)
     );
+    const savedToday = todayMins >= 5;
 
-    navigator.serviceWorker.ready.then((reg) => {
-      reg.active?.postMessage({
-        type: 'UPDATE_PINNED_STREAK_BAR',
+    if (isNativeAndroidApp()) {
+      syncXiaomiNativeWidget({
         streak: profile.streak || 1,
+        xp: profile.xp || 0,
         todayMins,
+        cefr: profile.cefr || 'A0',
+        mood: savedToday ? 'sunglasses' : 'happy',
+        quote: savedToday
+          ? 'Svaka čast! La fiamma oggi è salva!'
+          : 'Dobar dan! Facciamo 1 lezione rapida?',
       });
-    });
-  }, [profile?.pinnedStreakBar, profile?.streak, todayActivity]);
 
-  // Multi-Slot Smart Duolingo-Style Dubro Scheduler
+      if (profile.pinnedStreakBar) {
+        setNativePinnedStreakBar({
+          enabled: true,
+          streak: profile.streak || 1,
+          todayMins,
+        });
+      }
+      return;
+    }
+
+    // Web PWA fallback (Strictly guarded with isWebNotificationSupported!)
+    if (
+      profile.pinnedStreakBar &&
+      isWebNotificationSupported() &&
+      window.Notification.permission === 'granted' &&
+      'serviceWorker' in navigator
+    ) {
+      navigator.serviceWorker.ready
+        .then((reg) => {
+          reg.active?.postMessage({
+            type: 'UPDATE_PINNED_STREAK_BAR',
+            streak: profile.streak || 1,
+            todayMins,
+          });
+        })
+        .catch(() => {});
+    }
+  }, [profile?.pinnedStreakBar, profile?.streak, profile?.xp, todayActivity]);
+
+  // Multi-Slot Smart Duolingo-Style Dubro Scheduler (Native APK + Guarded Web)
   useEffect(() => {
     if (!profile?.notificationsEnabled || typeof window === 'undefined') return;
 
     const timer = setInterval(() => {
-      if (Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
-
       const now = new Date();
-      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
       if (lastFiredMinuteRef.current === hhmm) return;
 
       const todayXp = todayActivity?.xp || 0;
@@ -117,17 +156,39 @@ export default function AppShell({ children }) {
           category: chosenCategory,
           streak: profile.streak || 1,
         });
-        navigator.serviceWorker.ready.then((reg) => {
-          reg.active?.postMessage({
-            type: 'SHOW_DUBRO_NOTIFICATION',
-            notification,
+
+        if (isNativeAndroidApp()) {
+          sendNativeDubroNotification({
+            title: notification.title,
+            body: notification.body,
+            mood: notification.mood,
+            cta: notification.cta,
           });
-        });
+        } else if (
+          isWebNotificationSupported() &&
+          window.Notification.permission === 'granted' &&
+          'serviceWorker' in navigator
+        ) {
+          navigator.serviceWorker.ready
+            .then((reg) => {
+              reg.active?.postMessage({
+                type: 'SHOW_DUBRO_NOTIFICATION',
+                notification,
+              });
+            })
+            .catch(() => {});
+        }
       }
     }, 30000);
 
     return () => clearInterval(timer);
-  }, [profile?.notificationsEnabled, profile?.dailyReminderTime, profile?.stalkerMode, profile?.streak, todayActivity?.xp]);
+  }, [
+    profile?.notificationsEnabled,
+    profile?.dailyReminderTime,
+    profile?.stalkerMode,
+    profile?.streak,
+    todayActivity?.xp,
+  ]);
 
   const toggleDark = async () => {
     if (!db || !profile) return;
@@ -149,7 +210,6 @@ export default function AppShell({ children }) {
     await db.profile.update('main', { regionalMode: next });
   };
 
-  // Chrome-less full-bleed mode for Xiaomi 17T Pro Home Screen Live Web Widget (/widget)
   if (pathname === '/widget') {
     return <>{ready ? children : null}</>;
   }

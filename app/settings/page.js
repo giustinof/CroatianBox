@@ -12,22 +12,30 @@ import {
   Sliders,
   Sparkles,
   Smartphone,
-  Copy,
   Flame,
   Pin,
-  ExternalLink,
+  Volume2,
+  Play,
+  Square,
 } from 'lucide-react';
 import { db, exportDatabaseJSON, importDatabaseJSON, getTodayKey } from '@/lib/db';
 import {
   isNativeAndroidApp,
+  isWebNotificationSupported,
+  requestNativePushPermission,
   syncXiaomiNativeWidget,
   updateXiaomiDynamicIsland,
+  dismissXiaomiDynamicIsland,
+  sendNativeDubroNotification,
+  setNativePinnedStreakBar,
+  scheduleNativeDailyReminders,
 } from '@/lib/nativeBridge';
 import {
   NOTIFICATION_CATEGORIES,
   DUBRO_NOTIFICATIONS_POOL,
   pickDubroNotification,
 } from '@/lib/notificationsData';
+import { speakText } from '@/lib/speech';
 import { playCorrectSound, playErrorSound, playPopSound } from '@/lib/soundEffects';
 import DubroMascot from '@/components/DubroMascot';
 
@@ -39,13 +47,10 @@ export default function SettingsPage() {
   const [apiKeyInput, setApiKeyInput] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [previewPush, setPreviewPush] = useState(null);
-  const [widgetPreviewMood, setWidgetPreviewMood] = useState('angry'); // 'angry' | 'sunglasses'
-  const [originUrl, setOriginUrl] = useState('');
+  const [widgetPreviewMood, setWidgetPreviewMood] = useState('happy'); // 'happy' | 'sunglasses' | 'angry'
+  const [islandDemoActive, setIslandDemoActive] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setOriginUrl(window.location.origin);
-    }
     setPreviewPush(pickDubroNotification({ category: 'passive_aggressive', streak: 7 }));
   }, []);
 
@@ -57,39 +62,49 @@ export default function SettingsPage() {
       (todayActivity?.drillMins || 0)
   );
 
-  const liveWidgetUrl = `${originUrl || ''}/widget`;
-  const svgCardWidgetUrl = `${originUrl || ''}/api/widget?streak=${streak}&xp=${xp}&mins=${todayMins}`;
-  const kwgtJsonUrl = `${originUrl || ''}/api/widget?format=json&streak=${streak}&xp=${xp}&mins=${todayMins}`;
-
-  const copyText = async (txt, label) => {
-    playPopSound();
-    try {
-      await navigator.clipboard.writeText(txt);
-      playCorrectSound();
-      setStatusMsg(`${label} copiato negli appunti!`);
-    } catch {
-      setStatusMsg(txt);
-    }
-  };
-
+  // 1. Enable & Schedule Notifications (Native Android APK + Guarded Web Fallback)
   const enableNotifications = async () => {
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      setStatusMsg('Notifiche Web non supportate su questo browser.');
+    playPopSound();
+    const firstNotif = pickDubroNotification({
+      category: 'passive_aggressive',
+      streak,
+    });
+    setPreviewPush(firstNotif);
+
+    if (isNativeAndroidApp()) {
+      await requestNativePushPermission();
+      await db.profile.update('main', {
+        notificationsEnabled: true,
+        stalkerMode: true,
+      });
+      await scheduleNativeDailyReminders({
+        enabled: true,
+        time: profile?.dailyReminderTime || '19:00',
+      });
+      await sendNativeDubroNotification({
+        title: firstNotif.title,
+        body: firstNotif.body,
+        mood: firstNotif.mood,
+        cta: firstNotif.cta,
+      });
+      playCorrectSound();
+      setStatusMsg('Notifiche Native Xiaomi attivate! Controlla il banner in alto con Dubro.');
       return;
     }
-    const perm = await Notification.requestPermission();
+
+    if (!isWebNotificationSupported()) {
+      setStatusMsg('Anteprima generata qui sotto! Installa l’APK per ricevere i banner nativi HyperOS.');
+      return;
+    }
+
+    const perm = await window.Notification.requestPermission();
     if (perm === 'granted') {
       await db.profile.update('main', {
         notificationsEnabled: true,
         stalkerMode: true,
       });
       playCorrectSound();
-      const firstNotif = pickDubroNotification({
-        category: 'passive_aggressive',
-        streak,
-      });
-      setPreviewPush(firstNotif);
-      setStatusMsg('Notifiche di Dubro attivate! Guarda la tendina notifiche.');
+      setStatusMsg('Notifiche di Dubro attivate!');
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.ready;
         reg.active?.postMessage({
@@ -98,10 +113,11 @@ export default function SettingsPage() {
         });
       }
     } else {
-      setStatusMsg('Permesso notifiche negato dal browser.');
+      setStatusMsg('Permesso notifiche negato: attivalo nelle impostazioni dell’app.');
     }
   };
 
+  // 2. Test Any Category of Dubro Notification (Zero Crash, Native Heads-Up on APK!)
   const triggerCategoryNotification = async (categoryId) => {
     playPopSound();
     const chosen = pickDubroNotification({
@@ -110,16 +126,29 @@ export default function SettingsPage() {
     });
     setPreviewPush(chosen);
 
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      if (Notification.permission !== 'granted') {
-        const perm = await Notification.requestPermission();
+    if (isNativeAndroidApp()) {
+      await requestNativePushPermission();
+      await db.profile.update('main', { notificationsEnabled: true });
+      await sendNativeDubroNotification({
+        title: chosen.title,
+        body: chosen.body,
+        mood: chosen.mood,
+        cta: chosen.cta,
+      });
+      playCorrectSound();
+      setStatusMsg('Notifica nativa HyperOS inviata con l’avatar di Dubro!');
+      return;
+    }
+
+    if (isWebNotificationSupported()) {
+      if (window.Notification.permission !== 'granted') {
+        const perm = await window.Notification.requestPermission();
         if (perm !== 'granted') {
-          setStatusMsg('Anteprima mostrata qui sotto (abilita i permessi per riceverla anche su Android/HyperOS!).');
+          setStatusMsg('Anteprima mostrata qui sotto!');
           return;
         }
         await db.profile.update('main', { notificationsEnabled: true });
       }
-
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.ready;
         reg.active?.postMessage({
@@ -127,22 +156,52 @@ export default function SettingsPage() {
           notification: chosen,
         });
         playCorrectSound();
-        setStatusMsg('Notifica reale inviata con la faccia di Dubro!');
+        setStatusMsg('Notifica Web inviata!');
       }
+    } else {
+      setStatusMsg('Anteprima aggiornata qui sotto!');
     }
   };
 
+  // 3. Toggle Pinned Streak Notification Bar (Fixed: Zero window.Notification crash in APK!)
   const togglePinnedStreakBar = async () => {
     if (!db || !profile) return;
     playPopSound();
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted') {
-      const perm = await Notification.requestPermission();
+    const next = !profile.pinnedStreakBar;
+
+    if (isNativeAndroidApp()) {
+      await requestNativePushPermission();
+      await db.profile.update('main', {
+        pinnedStreakBar: next,
+        notificationsEnabled: true,
+      });
+      await setNativePinnedStreakBar({
+        enabled: next,
+        streak,
+        todayMins,
+      });
+      if (next) playCorrectSound();
+      setStatusMsg(
+        next
+          ? 'Barra Streak Fissa attivata nella tendina/Lockscreen del tuo Xiaomi 17T Pro!'
+          : 'Barra Streak Fissa rimossa.'
+      );
+      return;
+    }
+
+    if (!isWebNotificationSupported()) {
+      setStatusMsg('Funzione supportata nativamente nell’APK su Android / Xiaomi HyperOS.');
+      return;
+    }
+
+    if (window.Notification.permission !== 'granted') {
+      const perm = await window.Notification.requestPermission();
       if (perm !== 'granted') {
-        setStatusMsg('Concedi il permesso notifiche per fissare la barra Streak su Xiaomi HyperOS.');
+        setStatusMsg('Concedi il permesso notifiche per fissare la barra Streak.');
         return;
       }
     }
-    const next = !profile.pinnedStreakBar;
+
     await db.profile.update('main', {
       pinnedStreakBar: next,
       notificationsEnabled: true,
@@ -155,10 +214,40 @@ export default function SettingsPage() {
         todayMins,
       });
       playCorrectSound();
-      setStatusMsg('Barra Streak Fissa attivata nella tendina e Lockscreen del tuo Xiaomi!');
+      setStatusMsg('Barra Streak Fissa attivata!');
     } else {
       setStatusMsg('Barra Streak Fissa disattivata.');
     }
+  };
+
+  // 4. Test Spotify-Style Dynamic Island & Lockscreen Media Player
+  const toggleDynamicIslandTest = async () => {
+    playPopSound();
+    if (islandDemoActive) {
+      await dismissXiaomiDynamicIsland();
+      setIslandDemoActive(false);
+      setStatusMsg('Player Dynamic Island chiuso.');
+      return;
+    }
+    const ok = await updateXiaomiDynamicIsland({
+      title: 'Il Primo Caffè sulla Riva di Spalato',
+      subtitle: '🦅 Dubro Coach · Podcast Croato + Italiano',
+      progress: 85,
+      maxProgress: 240,
+      isPlaying: true,
+      mood: 'sunglasses',
+    });
+    speakText('Dobar dan! Ovo je tvoj hrvatski podcast na Xiaomi Dynamic Islandu!', {
+      lang: 'hr-HR',
+      rate: 0.95,
+    });
+    setIslandDemoActive(true);
+    playCorrectSound();
+    setStatusMsg(
+      ok
+        ? 'Dynamic Island stile Spotify attiva! Esci pure sulla Home del tuo Xiaomi 17T Pro per vedere la pillola con le onde sonore intorno alla fotocamera e toccala per espanderla!'
+        : 'Audio avviato! (Nell’APK su Xiaomi 17T Pro attiva la Dynamic Island stile Spotify e il player Lockscreen).'
+    );
   };
 
   const saveCustomKey = async (e) => {
@@ -166,7 +255,7 @@ export default function SettingsPage() {
     if (!db) return;
     await db.profile.update('main', { customApiKey: apiKeyInput.trim() });
     playCorrectSound();
-    setStatusMsg('Chiave Gemini salvata localmente in IndexedDB!');
+    setStatusMsg('Chiave Gemini salvata localmente sul dispositivo!');
     setApiKeyInput('');
   };
 
@@ -189,7 +278,7 @@ export default function SettingsPage() {
     a.click();
     URL.revokeObjectURL(url);
     playCorrectSound();
-    setStatusMsg('Backup JSON scaricato con successo!');
+    setStatusMsg('Backup JSON scaricato!');
   };
 
   const handleImportBackup = async (event) => {
@@ -210,16 +299,16 @@ export default function SettingsPage() {
     <div className="space-y-5 max-w-full overflow-x-hidden">
       {/* Header */}
       <div className="card-surface p-4 flex items-center gap-3">
-        <DubroMascot mood="angry" size={76} />
+        <DubroMascot mood="sunglasses" size={76} />
         <div className="min-w-0 flex-1">
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#FF5A36] text-white text-[10px] font-black uppercase">
-            Xiaomi 17T Pro · Notifiche & Backup
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#1CB0F6] text-white text-[10px] font-black uppercase">
+            {isNativeAndroidApp() ? '📱 APK Nativo Xiaomi Attivo' : 'PWA & APK Xiaomi 17T Pro'}
           </span>
           <h1 className="text-lg font-black leading-tight mt-1">
-            Dubro Stalker, Widget Streak & Impostazioni
+            Widget Blu, Dynamic Island & Notifiche
           </h1>
           <p className="text-xs font-bold text-slate-500 mt-0.5">
-            Configura le notifiche passivo-aggressive alla Duolingo e aggiungi il Widget Streak sulla Home del tuo Xiaomi!
+            Audio TTS nativo, Dynamic Island stile Spotify, Widget Blu con Dubro e notifiche push!
           </p>
         </div>
       </div>
@@ -232,34 +321,34 @@ export default function SettingsPage() {
       )}
 
       {/* =====================================================================
-          1. XIAOMI 17T PRO (HYPEROS) HOME STREAK WIDGET STUDIO
+          1. NATIVE BLUE WIDGET + SPOTIFY-STYLE DYNAMIC ISLAND & AUDIO TEST
          ===================================================================== */}
-      <section className="card-surface p-4 space-y-4 border-2 border-[#FF5A36]">
+      <section className="card-surface p-4 space-y-4 border-2 border-[#1CB0F6]">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-black text-sm flex items-center gap-2">
-            <Smartphone className="w-5 h-5 text-[#FF5A36] shrink-0" />
-            Widget Streak per Xiaomi 17T Pro (HyperOS)
+            <Smartphone className="w-5 h-5 text-[#1CB0F6] shrink-0" />
+            Widget Blu Proprietario & Dynamic Island
           </h2>
-          <span className="stat-pill text-[#FF5A36]">4x2 / 2x2</span>
+          <span className="stat-pill text-[#1CB0F6]">Xiaomi 17T Pro</span>
         </div>
 
-        {/* Interactive Live Widget Preview inside Settings */}
+        {/* Exact Preview of the New Native Blue Canvas Widget */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-[11px] font-black text-slate-400">
-            <span>ANTEPRIMA WIDGET HOME XIAOMI:</span>
+            <span>NUOVO WIDGET NATIVO BLU (4x2):</span>
             <div className="flex gap-1">
               <button
                 onClick={() => {
                   playPopSound();
-                  setWidgetPreviewMood('angry');
+                  setWidgetPreviewMood('happy');
                 }}
                 className={`px-2 py-0.5 rounded-lg text-[10px] font-black ${
-                  widgetPreviewMood === 'angry'
-                    ? 'bg-[#FF4B4B] text-white'
+                  widgetPreviewMood === 'happy'
+                    ? 'bg-[#1CB0F6] text-white'
                     : 'bg-slate-200 dark:bg-slate-800'
                 }`}
               >
-                😡 A Rischio
+                🌊 Blu Classico
               </button>
               <button
                 onClick={() => {
@@ -279,174 +368,124 @@ export default function SettingsPage() {
 
           <div
             className={`rounded-3xl p-4 text-white shadow-lg flex items-center gap-3.5 bg-gradient-to-br ${
-              widgetPreviewMood === 'angry'
-                ? 'from-[#FF4B4B] to-[#991B1B]'
-                : 'from-[#00C4B4] to-[#028090]'
+              widgetPreviewMood === 'sunglasses'
+                ? 'from-[#00C4B4] to-[#028090]'
+                : 'from-[#1CB0F6] to-[#028090]'
             }`}
           >
-            <DubroMascot mood={widgetPreviewMood} size={78} />
-            <div className="min-w-0 flex-1 space-y-1">
+            <DubroMascot mood={widgetPreviewMood} size={80} />
+            <div className="min-w-0 flex-1 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-2xl font-black flex items-center gap-1">
                   <Flame className="w-6 h-6 text-[#FFC800] fill-[#FFC800]" />
-                  {streak} {streak === 1 ? 'Giorno' : 'Giorni'}
+                  {streak} {streak === 1 ? 'GIORNO' : 'GIORNI'}
                 </span>
                 <span className="text-[10px] font-black bg-black/25 px-2 py-0.5 rounded-full text-[#FFC800]">
-                  {xp} XP
+                  ⚡ {xp} XP
                 </span>
               </div>
               <p className="text-xs font-extrabold leading-snug">
-                {widgetPreviewMood === 'angry'
-                  ? 'Dubro ti fissa. Fai 2 min ORA o la fiamma muore!'
-                  : 'Svaka čast! Oggi la tua fiamma è al sicuro!'}
+                {widgetPreviewMood === 'sunglasses'
+                  ? 'Svaka čast! La fiamma oggi è salva!'
+                  : 'Dobar dan! Facciamo 1 lezione rapida?'}
               </p>
-              <div className="h-2.5 rounded-full bg-black/25 overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${
-                    widgetPreviewMood === 'angry' ? 'w-1/6 bg-[#FFC800]' : 'w-full bg-[#58CC02]'
-                  }`}
-                />
+              <div className="grid grid-cols-7 gap-1 max-w-[210px]">
+                {['G', 'V', 'S', 'D', 'L', 'M', 'M'].map((d, i) => (
+                  <div
+                    key={i}
+                    className={`rounded-md py-0.5 text-center text-[10px] font-black ${
+                      widgetPreviewMood === 'sunglasses' && i >= 5
+                        ? 'bg-[#FFC800] text-[#0F172A]'
+                        : i === 6
+                        ? 'bg-white/25 ring-2 ring-[#FFC800]'
+                        : 'bg-black/20 text-white/80'
+                    }`}
+                  >
+                    {d}
+                  </div>
+                ))}
+              </div>
+              <div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[#0F172A] font-black text-[10px]">
+                  <Play className="w-2.5 h-2.5 fill-current text-[#58CC02]" />
+                  Tocca e salva la Streak
+                </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Native APK Proprietary Widget + HyperOS Dynamic Island + Web Fallbacks */}
-        <div className="space-y-2.5 text-xs">
-          {/* Method 0: Proprietary Native APK Widget & HyperOS Dynamic Island */}
-          <div className="p-3.5 rounded-2xl bg-[#58CC02]/15 border-2 border-[#58CC02] space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-black text-[#3B8C00] dark:text-[#58CC02]">
-                👑 APK Nativo Xiaomi 17T Pro (Widget Proprietario + Dynamic Island)
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#58CC02] text-white text-[10px] font-black">
-                {isNativeAndroidApp() ? 'APK ATTIVO' : 'PRONTO IN /android'}
-              </span>
-            </div>
-            <p className="font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
-              Installando l’<strong>APK Nativo CroatianBox</strong> (generato automaticamente su GitHub Actions o con <code>npm run apk:sync</code>), hai direttamente nel menu Widget di <strong>HyperOS</strong> il <strong>Widget Proprietario "CroatianBox Streak"</strong> (zero app esterne!) + la <strong>Dynamic Island (Active Capsule HyperOS)</strong> durante i Podcast!
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={async () => {
-                  playPopSound();
-                  const ok = await syncXiaomiNativeWidget({
-                    streak,
-                    xp,
-                    todayMins,
-                    cefr: profile?.cefr || 'A0',
-                    mood: todayMins >= 5 ? 'sunglasses' : 'angry',
-                    quote:
-                      todayMins >= 5
-                        ? 'Svaka čast! Fiamma salva!'
-                        : 'Dubro ti fissa! Salva la serie!',
-                  });
-                  setStatusMsg(
-                    ok
-                      ? 'Widget Proprietario Xiaomi aggiornato in tempo reale!'
-                      : 'Quando apri questa schermata dall’APK installato sullo Xiaomi 17T Pro, aggiorna istantaneamente il Widget Nativo!'
-                  );
-                }}
-                className="btn-green min-h-[40px] py-2 text-[11px]"
-              >
-                🔄 Sync Widget APK
-              </button>
-              <button
-                onClick={async () => {
-                  playPopSound();
-                  const ok = await updateXiaomiDynamicIsland({
-                    title: `🔥 ${streak} Giorni · CroatianBox`,
-                    subtitle: 'Podcast & Streak attiva su HyperOS Capsule',
-                    progress: Math.max(5, todayMins),
-                    maxProgress: 35,
-                    isPlaying: true,
-                    mood: 'sunglasses',
-                  });
-                  setStatusMsg(
-                    ok
-                      ? 'Capsula Dynamic Island HyperOS attivata!'
-                      : 'Test Dynamic Island pronto (attivo nativamente dentro l’APK su Xiaomi HyperOS)!'
-                  );
-                }}
-                className="btn-sky min-h-[40px] py-2 text-[11px]"
-              >
-                💊 Test Dynamic Island
-              </button>
-            </div>
-          </div>
+        {/* Action Buttons for Native Widget, Spotify Dynamic Island, Native TTS Test & Pinned Bar */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={async () => {
+              playPopSound();
+              const ok = await syncXiaomiNativeWidget({
+                streak,
+                xp,
+                todayMins,
+                cefr: profile?.cefr || 'A0',
+                mood: widgetPreviewMood,
+                quote:
+                  widgetPreviewMood === 'sunglasses'
+                    ? 'Svaka čast! La fiamma oggi è salva!'
+                    : 'Dobar dan! Facciamo 1 lezione rapida?',
+              });
+              playCorrectSound();
+              setStatusMsg(
+                ok
+                  ? 'Widget Blu sulla Home del tuo Xiaomi aggiornato all’istante!'
+                  : 'Stile Widget aggiornato!'
+              );
+            }}
+            className="btn-sky min-h-[44px] py-2 text-xs"
+          >
+            🔄 Aggiorna Widget Blu
+          </button>
 
-          {/* Method A: True 4x2 Live Web Widget on HyperOS Home (if using PWA without APK) */}
-          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
-            <span className="font-black text-[#00A896] block">
-              🅰️ Metodo Consigliato (Vero Widget 4x2 sulla Home Xiaomi):
-            </span>
-            <p className="font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-              1. Scarica gratis dal Play Store <strong>"Web Widget"</strong> (o <strong>"Widgetify"</strong>).<br />
-              2. Pizzica la Home del tuo <strong>Xiaomi 17T Pro</strong> → <em>Widget</em> → trascina Web Widget 4x2 sulla Home.<br />
-              3. Incolla questo link dedicato (è sincronizzato con la tua streak e cambia faccia da solo durante la giornata!):
-            </p>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => copyText(liveWidgetUrl, 'URL Widget Live')}
-                className="flex-1 btn-adriatic min-h-[40px] py-2 text-xs"
-              >
-                <Copy className="w-3.5 h-3.5" /> Copia URL Widget
-              </button>
-              <Link
-                href="/widget"
-                className="btn-neutral min-h-[40px] py-2 px-3 text-xs"
-                title="Apri vista widget"
-              >
-                <ExternalLink className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
+          <button
+            onClick={toggleDynamicIslandTest}
+            className={`${
+              islandDemoActive ? 'btn-flame' : 'btn-green'
+            } min-h-[44px] py-2 text-xs`}
+          >
+            {islandDemoActive ? (
+              <>
+                <Square className="w-3.5 h-3.5 fill-current" /> Chiudi Island
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 fill-current" /> Dynamic Island
+              </>
+            )}
+          </button>
+        </div>
 
-          {/* Method B: Zero Extra Apps — HyperOS Lockscreen Pinned Streak Bar + Home Shortcut */}
-          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
-            <span className="font-black text-[#FF5A36] block">
-              🅱️ Metodo Zero App Esterne (Lockscreen Xiaomi + Scorciatoia Home):
-            </span>
-            <p className="font-bold text-slate-600 dark:text-slate-300 leading-relaxed">
-              • Attiva qui sotto la <strong>Barra Streak Fissa</strong>: resta sempre visibile sulla Lockscreen e tendina HyperOS con la faccia di Dubro!<br />
-              • Inoltre, dopo aver installato la PWA su Chrome (<em>Aggiungi a schermata Home</em>), tieni premuta l’icona CroatianBox sul tuo Xiaomi 17T Pro e trascina fuori il pulsante <strong>"🔥 Salva la Streak Ora"</strong>!
-            </p>
-            <button
-              onClick={togglePinnedStreakBar}
-              className={`w-full min-h-[42px] py-2 text-xs ${
-                profile?.pinnedStreakBar ? 'btn-green' : 'btn-flame'
-              }`}
-            >
-              <Pin className="w-4 h-4" />
-              {profile?.pinnedStreakBar
-                ? 'Barra Streak Fissa su Xiaomi: ATTIVA ✓'
-                : 'Fissa Barra Streak Live su Lockscreen Xiaomi'}
-            </button>
-          </div>
+        {/* Native Audio Voice Check + Pinned Streak Bar */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => {
+              playPopSound();
+              speakText('Bok prijatelju! Čuješ li moj hrvatski glas jasno i glasno?', {
+                lang: 'hr-HR',
+                rate: profile?.speechRate || 0.95,
+              });
+              setStatusMsg('Test voce nativa Croata hr-HR in riproduzione!');
+            }}
+            className="btn-neutral min-h-[42px] py-2 text-xs"
+          >
+            <Volume2 className="w-4 h-4 text-[#00C4B4]" /> Test Audio Voce
+          </button>
 
-          {/* Method C: For KWGT Pro Power Users on Xiaomi */}
-          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800/90 space-y-2">
-            <span className="font-black text-[#8638BD] dark:text-[#CE82FF] block">
-              🅲 Usi KWGT sul tuo Xiaomi 17T Pro?
-            </span>
-            <p className="font-bold text-slate-600 dark:text-slate-300">
-              Abbiamo creato sia la Card Grafica SVG dinamica sia il feed JSON nativo per KWGT:
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                onClick={() => copyText(svgCardWidgetUrl, 'URL Card Grafica Widget')}
-                className="btn-neutral min-h-[38px] py-1.5 text-[11px]"
-              >
-                <Copy className="w-3.5 h-3.5" /> Card SVG
-              </button>
-              <button
-                onClick={() => copyText(kwgtJsonUrl, 'URL JSON KWGT')}
-                className="btn-neutral min-h-[38px] py-1.5 text-[11px]"
-              >
-                <Copy className="w-3.5 h-3.5" /> Feed JSON KWGT
-              </button>
-            </div>
-          </div>
+          <button
+            onClick={togglePinnedStreakBar}
+            className={`min-h-[42px] py-2 text-xs ${
+              profile?.pinnedStreakBar ? 'btn-green' : 'btn-adriatic'
+            }`}
+          >
+            <Pin className="w-4 h-4" />
+            {profile?.pinnedStreakBar ? 'Barra Fissa: ON ✓' : 'Fissa Barra Streak'}
+          </button>
         </div>
       </section>
 
@@ -459,14 +498,13 @@ export default function SettingsPage() {
             <Bell className="w-5 h-5 text-[#F59E0B] shrink-0" />
             Notifiche di Dubro ({DUBRO_NOTIFICATIONS_POOL.length} Varianti!)
           </h2>
-          <span className="stat-pill text-[#58CC02]">Stile Duo</span>
+          <span className="stat-pill text-[#58CC02]">Nativo APK</span>
         </div>
 
-        {/* Live Simulated Android / HyperOS Notification Banner Preview */}
         {previewPush && (
           <div className="p-3.5 rounded-3xl bg-[#0F172A] text-white border-2 border-slate-700 shadow-lg space-y-2">
             <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-              <span>ANTEPRIMA NOTIFICA HYPEROS · ADESSO</span>
+              <span>BANNER NOTIFICA HYPEROS · ADESSO</span>
               <span className="text-[#FFC800]">CroatianBox</span>
             </div>
             <div className="flex items-center gap-3">
@@ -489,51 +527,34 @@ export default function SettingsPage() {
           </div>
         )}
 
-        {/* Schedule & Stalker Mode Controls */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800">
-            <span className="text-xs font-extrabold">Orario principale allenamento:</span>
+            <span className="text-xs font-extrabold">Orario promemoria giornaliero:</span>
             <input
               type="time"
               value={profile?.dailyReminderTime || '19:00'}
-              onChange={(e) => db.profile.update('main', { dailyReminderTime: e.target.value })}
+              onChange={async (e) => {
+                const newTime = e.target.value;
+                await db.profile.update('main', { dailyReminderTime: newTime });
+                if (isNativeAndroidApp() && profile?.notificationsEnabled) {
+                  await scheduleNativeDailyReminders({ enabled: true, time: newTime });
+                }
+              }}
               className="p-1.5 rounded-xl bg-white dark:bg-slate-900 font-black text-xs border border-slate-300 dark:border-slate-700"
             />
           </div>
 
-          <button
-            onClick={async () => {
-              playPopSound();
-              await db.profile.update('main', {
-                stalkerMode: profile?.stalkerMode === false,
-              });
-            }}
-            className="w-full p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-between text-xs font-extrabold"
-          >
-            <span>🦅 Modalità Stalker (09:30 · 14:30 · Sera · 22:00 SOS)</span>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
-                profile?.stalkerMode !== false
-                  ? 'bg-[#58CC02] text-white'
-                  : 'bg-slate-300 text-slate-700'
-              }`}
-            >
-              {profile?.stalkerMode !== false ? 'ON' : 'OFF'}
-            </span>
-          </button>
-
           <button onClick={enableNotifications} className="w-full btn-gold text-xs">
             <Bell className="w-4 h-4" />
             {profile?.notificationsEnabled
-              ? 'Notifiche Push Attive ✓ (Tocca per testare)'
-              : 'Attiva Notifiche con la Faccia di Dubro'}
+              ? 'Notifiche Attive ✓ (Tocca per inviare ora un Banner)'
+              : 'Attiva Notifiche Push Native con Dubro'}
           </button>
         </div>
 
-        {/* Test All 5 Categories of Dubro Notifications */}
         <div className="space-y-2">
           <span className="text-[11px] font-black uppercase text-slate-400 block">
-            Tocca una categoria per ricevere e vedere una notifica casuale:
+            Tocca una categoria per far scattare subito la notifica sul tuo Xiaomi:
           </span>
           <div className="grid grid-cols-1 gap-1.5">
             {NOTIFICATION_CATEGORIES.map((cat) => (
@@ -544,7 +565,7 @@ export default function SettingsPage() {
               >
                 <span className="truncate">{cat.label}</span>
                 <span className="text-[10px] font-black text-[#00A896] shrink-0">
-                  Prova Push →
+                  Invia Push →
                 </span>
               </button>
             ))}
@@ -557,11 +578,8 @@ export default function SettingsPage() {
          ===================================================================== */}
       <section className="card-surface p-4 space-y-3">
         <h2 className="font-black text-sm flex items-center gap-2">
-          <Download className="w-4 h-4 text-[#00C4B4]" /> 1-Tap Backup & Trasferimento PC ↔ Xiaomi
+          <Download className="w-4 h-4 text-[#00C4B4]" /> 1-Tap Backup & Trasferimento Dati
         </h2>
-        <p className="text-xs font-bold text-slate-500">
-          Esporta o importa tutti i tuoi progressi (26 Unità, Streak, Gemme, Vault SRS e Roleplay).
-        </p>
         <div className="grid grid-cols-2 gap-2">
           <button onClick={handleExportBackup} className="btn-adriatic text-xs">
             <Download className="w-4 h-4" /> Esporta JSON
@@ -580,7 +598,7 @@ export default function SettingsPage() {
       </section>
 
       {/* =====================================================================
-          4. VOICE TTS SPEED & GEMINI API FALLBACK
+          4. VOICE TTS SPEED & GEMINI API KEY
          ===================================================================== */}
       <section className="card-surface p-4 space-y-3">
         <h2 className="font-black text-sm flex items-center gap-2">
@@ -597,6 +615,10 @@ export default function SettingsPage() {
               onClick={async () => {
                 playPopSound();
                 await db.profile.update('main', { speechRate: opt.rate });
+                speakText('Dobar dan, ovako zvuči hrvatski!', {
+                  lang: 'hr-HR',
+                  rate: opt.rate,
+                });
               }}
               className={`py-2.5 rounded-2xl text-xs font-black border-2 border-b-4 ${
                 profile?.speechRate === opt.rate
@@ -613,10 +635,10 @@ export default function SettingsPage() {
       <section className="card-surface p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-black text-sm flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#F59E0B]" /> Gemini API Key (Opzionale)
+            <KeyRound className="w-4 h-4 text-[#F59E0B]" /> Gemini API Key (Per Podcast & AI nell’APK)
           </h2>
           <span className="stat-pill text-[#00A896]">
-            {profile?.customApiKey ? 'Locale Attiva' : 'Vercel / Offline'}
+            {profile?.customApiKey ? 'Attiva ✓' : 'Offline'}
           </span>
         </div>
 
@@ -628,7 +650,7 @@ export default function SettingsPage() {
             placeholder={
               profile?.customApiKey
                 ? '•••••••••••••••••••• (Chiave salvata)'
-                : 'Incolla AIzaSy... (se non impostata su Vercel)'
+                : 'Incolla AIzaSy... per generare Podcast AI illimitati nell’APK'
             }
             className="duo-input text-xs"
           />

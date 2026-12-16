@@ -40,8 +40,10 @@ import {
   playSingleCue,
   startScreenOffKeepAlive,
   syncLockscreenMediaSession,
+  pausePodcastAudioKeepSession,
   haltAllPodcastAudio,
 } from '@/lib/podcastAudioEngine';
+import { addNativeMediaControlListener } from '@/lib/nativeBridge';
 import { callCachedAI } from '@/lib/aiClient';
 import { speakText } from '@/lib/speech';
 import {
@@ -202,11 +204,61 @@ export default function PodcastStudioPage() {
     }
   };
 
-  const pausePlayback = () => {
+  const pausePlayback = (keepCardOnLockscreen = true) => {
     playTokenRef.current += 1;
     setIsPlaying(false);
-    haltAllPodcastAudio();
+    if (keepCardOnLockscreen) {
+      pausePodcastAudioKeepSession({
+        episode: activeEpisode,
+        currentCue,
+        elapsedSec: currentCue?.startSec || 0,
+        totalSec,
+      });
+    } else {
+      haltAllPodcastAudio();
+    }
   };
+
+  // Listen for hardware taps from Xiaomi 17T Pro Dynamic Island & Lockscreen Spotify Card!
+  const controlStateRef = useRef({ cueIndex: 0, cues: [], isPlaying: false });
+  useEffect(() => {
+    controlStateRef.current = { cueIndex, cues, isPlaying };
+  }, [cueIndex, cues, isPlaying]);
+
+  useEffect(() => {
+    let subHandle = null;
+    addNativeMediaControlListener((evt) => {
+      const act = evt?.action;
+      const st = controlStateRef.current;
+      if (act === 'play') {
+        startPlaybackFrom(st.cueIndex);
+      } else if (act === 'pause') {
+        pausePlayback(true);
+      } else if (act === 'rewind10') {
+        rewind10Seconds(st.cueIndex);
+      } else if (act === 'forward10' || act === 'next') {
+        forward10Seconds(st.cueIndex);
+      } else if (act === 'seek' && typeof evt?.seekPosMs === 'number' && evt.seekPosMs >= 0) {
+        const targetSec = evt.seekPosMs / 1000;
+        const foundIdx = st.cues.findIndex((c) => c.startSec >= targetSec);
+        const newIdx = foundIdx >= 0 ? foundIdx : Math.max(0, st.cues.length - 1);
+        setCueIndex(newIdx);
+        if (st.isPlaying) {
+          startPlaybackFrom(newIdx);
+        }
+      } else if (act === 'stop') {
+        pausePlayback(false);
+      }
+    }).then((h) => {
+      subHandle = h;
+    });
+
+    return () => {
+      if (subHandle && typeof subHandle.remove === 'function') {
+        subHandle.remove();
+      }
+    };
+  }, [activeEpisode?.id]);
 
   const rewind10Seconds = (fromIdx = cueIndex) => {
     playPopSound();
