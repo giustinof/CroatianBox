@@ -18,19 +18,18 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Setup Java 21
+      - name: Setup Java 21 (Required by Capacitor Android Gradle)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK Licenses
+        run: |
+          SDK_MANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name "sdkmanager" | head -n 1)
+          yes | "$SDK_MANAGER" --licenses > /dev/null || true
 
-      - name: Setup Gradle with Dependency Caching
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Install npm dependencies
+      - name: Install dependencies
         run: npm install
 
       - name: Build static web bundle & sync Capacitor Android
@@ -39,7 +38,7 @@ jobs:
       - name: Route all Gradle subprojects through Google GCS Maven Central Mirror
         run: node scripts/patch-gradle-mirrors.mjs
 
-      - name: Assemble installable Android APK
+      - name: Make gradlew executable & assemble installable APK
         working-directory: ./android
         env:
           GRADLE_OPTS: "-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000 -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000"
