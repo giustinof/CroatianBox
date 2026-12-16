@@ -101,6 +101,17 @@ public class CroatianBoxNativePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void setStatusBarTheme(PluginCall call) {
+        boolean darkMode = safeBool(call, "darkMode", false);
+        if (getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).applySystemBarSafePadding(darkMode);
+        }
+        JSObject ret = new JSObject();
+        ret.put("darkMode", darkMode);
+        call.resolve(ret);
+    }
+
     private int safeInt(PluginCall call, String key, int def) {
         Double d = call.getDouble(key, (double) def);
         return d != null ? (int) Math.round(d) : def;

@@ -23,6 +23,7 @@ import { pickDubroNotification } from '@/lib/notificationsData';
 import {
   isNativeAndroidApp,
   isWebNotificationSupported,
+  syncNativeStatusBarTheme,
   syncXiaomiNativeWidget,
   setNativePinnedStreakBar,
   sendNativeDubroNotification,
@@ -71,6 +72,7 @@ export default function AppShell({ children }) {
     } else {
       html.classList.remove('dark');
     }
+    syncNativeStatusBarTheme(Boolean(profile.darkMode));
   }, [profile]);
 
   // Always keep Native Blue Xiaomi Home Widget & Pinned Streak Bar synced (Safe in both APK & Web!)
@@ -220,15 +222,22 @@ export default function AppShell({ children }) {
     <div className="min-h-screen w-full overflow-x-hidden flex flex-col items-center bg-[#E9F0F7] dark:bg-[#060B19]">
       <div className="w-full max-w-lg min-h-screen overflow-x-hidden flex flex-col bg-[#F4F8FB] dark:bg-[#0B132B] shadow-2xl relative">
         {!isLessonScreen && (
-          <header className="sticky top-0 z-30 backdrop-blur-md bg-[#F4F8FB]/95 dark:bg-[#0B132B]/95 border-b-2 border-slate-200/90 dark:border-slate-800 px-3 py-2">
+          <header
+            className="sticky top-0 z-30 backdrop-blur-md bg-[#F4F8FB]/95 dark:bg-[#0B132B]/95 border-b-2 border-slate-200/90 dark:border-slate-800 px-3 pb-2.5 pt-2.5"
+            style={
+              !isNativeAndroidApp()
+                ? { paddingTop: 'max(0.65rem, env(safe-area-inset-top))' }
+                : undefined
+            }
+          >
             <div className="flex items-center justify-between gap-1.5 max-w-full">
               <div className="flex items-center gap-1.5 min-w-0">
-                <Link href="/" className="flex items-center gap-1.5 shrink-0">
-                  <BrandLogo size={30} />
+                <Link href="/" className="flex items-center gap-1.5 shrink-0 p-0.5">
+                  <BrandLogo size={32} />
                 </Link>
                 <button
                   onClick={toggleRegional}
-                  className="stat-pill text-[11px] px-2 py-1"
+                  className="stat-pill text-[11px] px-2.5 min-h-[36px]"
                   title="Cambia modalità Croazia (HR) / Confronto Balcanico (BCS)"
                 >
                   <span>{profile?.regionalMode === 'BCS' ? '🇭🇷🇷🇸 BCS' : '🇭🇷 HR'}</span>
@@ -236,12 +245,12 @@ export default function AppShell({ children }) {
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
-                <div className="stat-pill text-[#FF5A36]" title="Serie giornaliera">
+                <div className="stat-pill text-[#FF5A36] min-h-[36px]" title="Serie giornaliera">
                   <Flame className="w-3.5 h-3.5 fill-current" />
                   <span>{profile?.streak || 1}</span>
                 </div>
 
-                <div className="stat-pill text-[#1CB0F6]" title="Gemme">
+                <div className="stat-pill text-[#1CB0F6] min-h-[36px]" title="Gemme">
                   <Gem className="w-3.5 h-3.5 fill-current" />
                   <span>{profile?.gems ?? 150}</span>
                 </div>
@@ -249,7 +258,7 @@ export default function AppShell({ children }) {
                 <Link
                   href="/stats"
                   onClick={() => playPopSound()}
-                  className={`p-1.5 rounded-xl border-2 border-b-[3px] transition-all ${
+                  className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border-2 border-b-[3px] transition-all ${
                     pathname === '/stats'
                       ? 'bg-[#FFC800] text-[#1E293B] border-[#CC9200]'
                       : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -261,7 +270,7 @@ export default function AppShell({ children }) {
 
                 <button
                   onClick={toggleSound}
-                  className="p-1.5 rounded-xl bg-white dark:bg-[#16213E] border-2 border-b-[3px] border-slate-200 dark:border-slate-700"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-white dark:bg-[#16213E] border-2 border-b-[3px] border-slate-200 dark:border-slate-700"
                   aria-label="Audio"
                 >
                   {profile?.soundEnabled !== false ? (
@@ -273,7 +282,7 @@ export default function AppShell({ children }) {
 
                 <button
                   onClick={toggleDark}
-                  className="p-1.5 rounded-xl bg-white dark:bg-[#16213E] border-2 border-b-[3px] border-slate-200 dark:border-slate-700"
+                  className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-white dark:bg-[#16213E] border-2 border-b-[3px] border-slate-200 dark:border-slate-700"
                   aria-label="Tema"
                 >
                   {profile?.darkMode ? (
@@ -286,7 +295,7 @@ export default function AppShell({ children }) {
                 <Link
                   href="/settings"
                   onClick={() => playPopSound()}
-                  className={`p-1.5 rounded-xl border-2 border-b-[3px] transition-all ${
+                  className={`min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border-2 border-b-[3px] transition-all ${
                     pathname === '/settings'
                       ? 'bg-[#00C4B4] text-white border-[#028090]'
                       : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
