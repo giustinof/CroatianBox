@@ -7,8 +7,9 @@ android {
         applicationId "com.croatianbox.adriatic"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        def ciBuildNum = System.getenv("GITHUB_RUN_NUMBER")
+        versionCode ciBuildNum ? (100 + ciBuildNum.toInteger()) : 101
+        versionName ciBuildNum ? "2.0.${ciBuildNum}" : "2.0.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        persistentSign {
+            storeFile file("croatianbox-persistent.keystore")
+            storePassword "croatianbox2026"
+            keyAlias "croatianbox"
+            keyPassword "croatianbox2026"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.persistentSign
+        }
         release {
+            signingConfig signingConfigs.persistentSign
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

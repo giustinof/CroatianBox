@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const isApkExport = process.env.BUILD_APK === '1';
+const customDistDir = process.env.NEXT_BUILD_DIR || '';
 
 const cleanedEnvKey = (process.env.GEMINI_API_KEY || '')
   .trim()
@@ -16,6 +17,8 @@ const nextConfig = {
           NEXT_PUBLIC_APK_DEFAULT_GEMINI_KEY: cleanedEnvKey,
         },
       }
+    : customDistDir
+    ? { distDir: customDistDir }
     : {}),
 };
 

@@ -109,6 +109,11 @@ export default function LessonArenaClient({ initialUnitId }) {
       .sort((a, b) => a.word.localeCompare(b.word));
   }, [currentExercise]);
 
+  const nextUnitObj = useMemo(
+    () => (unit ? allUnits.find((u) => u.order === (unit.order || 0) + 1) : null),
+    [allUnits, unit]
+  );
+
   useEffect(() => {
     setStep(0);
     setBonusLine(null);
@@ -271,11 +276,6 @@ export default function LessonArenaClient({ initialUnitId }) {
       });
     }
   };
-
-  const nextUnitObj = useMemo(
-    () => allUnits.find((u) => u.order === (unit?.order || 0) + 1),
-    [allUnits, unit?.order]
-  );
 
   const advanceStep = async () => {
     playPopSound();

@@ -6,19 +6,26 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.IBinder;
+import android.provider.MediaStore;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -26,6 +33,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 import java.util.UUID;
 
@@ -370,6 +384,186 @@ public class CroatianBoxNativePlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("scheduled", enabled);
+        call.resolve(ret);
+    }
+
+    // =========================================================================
+    // PERSISTENT DEVICE BACKUP & EXPORT (Survives APK uninstalls & WebView limits!)
+    // Saves JSON to public Android Downloads/CroatianBox/ via MediaStore + Share Sheet
+    // =========================================================================
+    private Uri findExistingDownloadBackupUri(ContentResolver resolver, String fileName) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null;
+        Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        String[] projection = new String[]{ MediaStore.MediaColumns._ID };
+        String selection = MediaStore.MediaColumns.DISPLAY_NAME + " = ?";
+        String[] selectionArgs = new String[]{ fileName };
+        try (Cursor cursor = resolver.query(
+            collection,
+            projection,
+            selection,
+            selectionArgs,
+            MediaStore.MediaColumns.DATE_MODIFIED + " DESC"
+        )) {
+            if (cursor != null && cursor.moveToFirst()) {
+                long id = cursor.getLong(0);
+                return Uri.withAppendedPath(collection, String.valueOf(id));
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    private String writeJsonToPublicDownloads(Context ctx, String json, String fileName, boolean overwriteExisting) throws Exception {
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContentResolver resolver = ctx.getContentResolver();
+            Uri targetUri = overwriteExisting ? findExistingDownloadBackupUri(resolver, fileName) : null;
+            if (targetUri == null) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/CroatianBox");
+                targetUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            }
+            if (targetUri != null) {
+                try (OutputStream os = resolver.openOutputStream(targetUri, "wt")) {
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                    }
+                }
+                return "Download/CroatianBox/" + fileName;
+            }
+        }
+        // Fallback internal cache/files
+        File fallback = new File(ctx.getFilesDir(), fileName);
+        try (FileOutputStream fos = new FileOutputStream(fallback, false)) {
+            fos.write(bytes);
+            fos.flush();
+        }
+        return fallback.getAbsolutePath();
+    }
+
+    @PluginMethod
+    public void exportBackupFile(PluginCall call) {
+        Context ctx = getContext();
+        String json = call.getString("json", "");
+        String fileName = call.getString("fileName", "croatianbox-backup.json");
+        boolean shareSheet = safeBool(call, "share", true);
+
+        if (json == null || json.isEmpty()) {
+            call.reject("Backup JSON vuoto.");
+            return;
+        }
+
+        try {
+            // 1. Always write both the dated backup AND the rolling auto-backup in public Downloads/CroatianBox!
+            String savedPath = writeJsonToPublicDownloads(ctx, json, fileName, false);
+            try {
+                writeJsonToPublicDownloads(ctx, json, "croatianbox-autobackup-latest.json", true);
+            } catch (Exception ignored) {}
+
+            // 2. Also cache a FileProvider copy and open native Android Share Sheet (Drive, WhatsApp, Files, Telegram...)
+            if (shareSheet && getActivity() != null) {
+                File shareFile = new File(ctx.getCacheDir(), fileName);
+                try (FileOutputStream fos = new FileOutputStream(shareFile, false)) {
+                    fos.write(json.getBytes(StandardCharsets.UTF_8));
+                    fos.flush();
+                }
+                Uri contentUri = FileProvider.getUriForFile(
+                    ctx,
+                    ctx.getPackageName() + ".fileprovider",
+                    shareFile
+                );
+                Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                shareIntent.setType("application/json");
+                shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Backup Progresso CroatianBox");
+                shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                Intent chooser = Intent.createChooser(shareIntent, "Salva o Invia Backup CroatianBox");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(chooser);
+            }
+
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("savedPath", savedPath);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void saveSilentAutoBackup(PluginCall call) {
+        Context ctx = getContext();
+        String json = call.getString("json", "");
+        if (json == null || json.isEmpty()) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            call.resolve(ret);
+            return;
+        }
+        try {
+            // Also keep a lightweight mirror in SharedPreferences + public Downloads/CroatianBox
+            SharedPreferences sp = ctx.getSharedPreferences("croatianbox_autobackup_prefs", Context.MODE_PRIVATE);
+            sp.edit().putString("latest_json", json).putLong("saved_at", System.currentTimeMillis()).apply();
+            String savedPath = writeJsonToPublicDownloads(ctx, json, "croatianbox-autobackup-latest.json", true);
+            JSObject ret = new JSObject();
+            ret.put("ok", true);
+            ret.put("savedPath", savedPath);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("ok", false);
+            ret.put("error", e.getMessage());
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void readAutoBackupFromDevice(PluginCall call) {
+        Context ctx = getContext();
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = ctx.getContentResolver();
+                Uri uri = findExistingDownloadBackupUri(resolver, "croatianbox-autobackup-latest.json");
+                if (uri != null) {
+                    StringBuilder sb = new StringBuilder();
+                    try (InputStream is = resolver.openInputStream(uri);
+                         BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line).append('\n');
+                        }
+                    }
+                    if (sb.length() > 20) {
+                        JSObject ret = new JSObject();
+                        ret.put("found", true);
+                        ret.put("source", "Download/CroatianBox/croatianbox-autobackup-latest.json");
+                        ret.put("json", sb.toString());
+                        call.resolve(ret);
+                        return;
+                    }
+                }
+            }
+
+            SharedPreferences sp = ctx.getSharedPreferences("croatianbox_autobackup_prefs", Context.MODE_PRIVATE);
+            String spJson = sp.getString("latest_json", null);
+            if (spJson != null && spJson.length() > 20) {
+                JSObject ret = new JSObject();
+                ret.put("found", true);
+                ret.put("source", "Memoria Interna Dispositivo");
+                ret.put("json", spJson);
+                call.resolve(ret);
+                return;
+            }
+        } catch (Exception ignored) {}
+
+        JSObject ret = new JSObject();
+        ret.put("found", false);
         call.resolve(ret);
     }
 }

@@ -57,10 +57,10 @@ try {
   if (fs.existsSync(backupFile)) {
     fs.unlinkSync(backupFile);
   }
-  const nextDir = path.join(root, '.next');
-  if (fs.existsSync(nextDir)) {
+  const nextApkDir = path.join(root, '.next-apk');
+  if (fs.existsSync(nextApkDir)) {
     try {
-      fs.rmSync(nextDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+      fs.rmSync(nextApkDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
     } catch {}
   }
   console.log('🔄 Restored all app/api Serverless Routes for Vercel compatibility.');

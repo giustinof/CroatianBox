@@ -19,6 +19,8 @@ import {
   Square,
   Stethoscope,
   AlertTriangle,
+  Copy,
+  RefreshCw,
 } from 'lucide-react';
 import { db, exportDatabaseJSON, importDatabaseJSON, getTodayKey } from '@/lib/db';
 import { testGeminiConnection, resolveEffectiveClientApiKey } from '@/lib/aiClient';
@@ -32,6 +34,8 @@ import {
   sendNativeDubroNotification,
   setNativePinnedStreakBar,
   scheduleNativeDailyReminders,
+  exportNativeBackupFile,
+  readNativeAutoBackupFromDevice,
 } from '@/lib/nativeBridge';
 import {
   NOTIFICATION_CATEGORIES,
@@ -55,6 +59,8 @@ export default function SettingsPage() {
   const [aiDiagRunning, setAiDiagRunning] = useState(false);
   const [aiDiagResult, setAiDiagResult] = useState(null);
   const [hasBakedApkKey, setHasBakedApkKey] = useState(false);
+  const [pasteBackupOpen, setPasteBackupOpen] = useState(false);
+  const [pasteBackupText, setPasteBackupText] = useState('');
 
   useEffect(() => {
     setPreviewPush(pickDubroNotification({ category: 'passive_aggressive', streak: 7 }));
@@ -292,15 +298,106 @@ export default function SettingsPage() {
     playPopSound();
     const json = await exportDatabaseJSON();
     if (!json) return;
+    const fileName = `croatianbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+    // 1. Inside Native Android APK: save directly to Download/CroatianBox/ AND open native Android Share Sheet!
+    if (isNativeAndroidApp()) {
+      const nativeRes = await exportNativeBackupFile(json, fileName, { share: true });
+      if (nativeRes.ok) {
+        playCorrectSound();
+        setStatusMsg(
+          `✅ Backup salvato in "${nativeRes.savedPath}" e menu Condividi Android aperto!`
+        );
+        return;
+      }
+      // Fallback on older APK binary without native export method: Web Share API or Clipboard!
+      try {
+        if (navigator.share) {
+          await navigator.share({
+            title: fileName,
+            text: json,
+          });
+          playCorrectSound();
+          setStatusMsg('✅ Codice di Backup condiviso!');
+          return;
+        }
+      } catch {
+        // User cancelled share or unsupported, fallback to clipboard
+      }
+      try {
+        await navigator.clipboard.writeText(json);
+        playCorrectSound();
+        setStatusMsg(
+          '📋 Backup JSON copiato negli Appunti! Incollalo su Note/WhatsApp o reimportalo con "Incolla Codice".'
+        );
+        return;
+      } catch {
+        setPasteBackupOpen(true);
+        setPasteBackupText(json);
+        setStatusMsg('Copia il testo del backup dal riquadro qui sotto!');
+        return;
+      }
+    }
+
+    // 2. Web / Desktop PWA standard download
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `croatianbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = fileName;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
     playCorrectSound();
     setStatusMsg('Backup JSON scaricato!');
+  };
+
+  const handleCopyBackupCode = async () => {
+    playPopSound();
+    const json = await exportDatabaseJSON();
+    if (!json) return;
+    try {
+      await navigator.clipboard.writeText(json);
+      playCorrectSound();
+      setStatusMsg('📋 Codice completo dei tuoi progressi copiato negli Appunti!');
+    } catch {
+      setPasteBackupOpen(true);
+      setPasteBackupText(json);
+      setStatusMsg('Seleziona e copia il codice dal riquadro aperto qui sotto.');
+    }
+  };
+
+  const handleRestoreNativeAutoBackup = async () => {
+    playPopSound();
+    const found = await readNativeAutoBackupFromDevice();
+    if (!found?.found || !found.json) {
+      playErrorSound();
+      setStatusMsg('Nessun auto-backup trovato in Download/CroatianBox su questo telefono.');
+      return;
+    }
+    try {
+      await importDatabaseJSON(found.json);
+      playCorrectSound();
+      setStatusMsg(`✅ Progressi ripristinati automaticamente da ${found.source}!`);
+    } catch (e) {
+      playErrorSound();
+      setStatusMsg(`Errore ripristino auto-backup: ${e.message}`);
+    }
+  };
+
+  const handlePasteImport = async () => {
+    if (!pasteBackupText.trim()) return;
+    try {
+      await importDatabaseJSON(pasteBackupText.trim());
+      playCorrectSound();
+      setPasteBackupText('');
+      setPasteBackupOpen(false);
+      setStatusMsg('✅ Progressi ripristinati al 100% dal codice incollato!');
+    } catch (e) {
+      playErrorSound();
+      setStatusMsg(`Codice non valido: ${e.message}`);
+    }
   };
 
   const handleImportBackup = async (event) => {
@@ -596,27 +693,78 @@ export default function SettingsPage() {
       </section>
 
       {/* =====================================================================
-          3. 1-TAP JSON BACKUP & DEVICE SYNC
+          3. PERSISTENT AUTO-BACKUP, NATIVE DOWNLOADS EXPORT & PASTE RESTORE
          ===================================================================== */}
-      <section className="card-surface p-4 space-y-3">
-        <h2 className="font-black text-sm flex items-center gap-2">
-          <Download className="w-4 h-4 text-[#00C4B4]" /> 1-Tap Backup & Trasferimento Dati
-        </h2>
+      <section className="card-surface p-4 space-y-3 border-2 border-[#58CC02]/50">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-black text-sm flex items-center gap-2">
+            <Download className="w-4 h-4 text-[#58CC02]" /> Salvataggio Progressi Anti-Reset
+          </h2>
+          <span className="stat-pill text-[#58CC02]">Auto-Sync Attivo</span>
+        </div>
+
+        <p className="text-xs font-bold text-slate-500 leading-relaxed">
+          Ogni nuova versione dell’APK ora usa una <strong>firma persistente unica</strong> (puoi installare il nuovo APK direttamente sopra quello vecchio senza disinstallare e <strong>non perdi nulla</strong>!) + salva un <strong>Auto-Backup continuo</strong> in <code>Download/CroatianBox/</code> sul tuo Xiaomi!
+        </p>
+
         <div className="grid grid-cols-2 gap-2">
           <button onClick={handleExportBackup} className="btn-adriatic text-xs">
-            <Download className="w-4 h-4" /> Esporta JSON
+            <Download className="w-4 h-4" /> Salva & Condividi JSON
           </button>
           <button onClick={() => fileInputRef.current?.click()} className="btn-neutral text-xs">
-            <Upload className="w-4 h-4 text-[#00C4B4]" /> Importa JSON
+            <Upload className="w-4 h-4 text-[#00C4B4]" /> Importa File JSON
           </button>
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json"
+            accept="application/json,.json"
             onChange={handleImportBackup}
             className="hidden"
           />
         </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={handleCopyBackupCode} className="btn-neutral text-xs">
+            <Copy className="w-4 h-4 text-[#F59E0B]" /> Copia Codice Backup
+          </button>
+          <button
+            onClick={() => {
+              playPopSound();
+              setPasteBackupOpen((v) => !v);
+            }}
+            className="btn-neutral text-xs"
+          >
+            <Sparkles className="w-4 h-4 text-[#CE82FF]" /> Incolla Codice
+          </button>
+        </div>
+
+        {isNativeAndroidApp() && (
+          <button
+            onClick={handleRestoreNativeAutoBackup}
+            className="w-full btn-green text-xs"
+          >
+            <RefreshCw className="w-4 h-4" /> Ripristina 1-Tap da Auto-Backup Telefono (Download/CroatianBox)
+          </button>
+        )}
+
+        {pasteBackupOpen && (
+          <div className="space-y-2 pt-1">
+            <textarea
+              rows={4}
+              value={pasteBackupText}
+              onChange={(e) => setPasteBackupText(e.target.value)}
+              placeholder='Incolla qui il JSON di backup {"app":"CroatianBox",...} copiato dalla versione precedente...'
+              className="duo-input text-xs font-mono"
+            />
+            <button
+              onClick={handlePasteImport}
+              disabled={!pasteBackupText.trim()}
+              className="w-full btn-gold text-xs disabled:opacity-40"
+            >
+              Ripristina Progressi dal Codice Incollato
+            </button>
+          </div>
+        )}
       </section>
 
       {/* =====================================================================

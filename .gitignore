@@ -5,6 +5,8 @@
 
 # next.js
 /.next/
+/.next-apk/
+/.next-verify/
 /out/
 /.apk_api_stash/
 
