@@ -1,20 +1,20 @@
 import { NextResponse } from 'next/server';
-import { BALKAN_COACH_SYSTEM_PROMPT, resolveGeminiClient, safeParseJSON } from '@/lib/geminiServer';
+import {
+  BALKAN_COACH_SYSTEM_PROMPT,
+  FAST_MODELS,
+  resolveServerApiKey,
+  generateGeminiJsonWithFallback,
+} from '@/lib/geminiServer';
 import { BALKAN_SONGS_CATALOG } from '@/lib/musicData';
 
 export async function POST(request) {
   const body = await request.json().catch(() => ({}));
-  const { moodOrTopic = 'Canzoni estive dalmate per imparare il presente e il passato', adaptiveDirective = '' } = body;
+  const {
+    moodOrTopic = 'Canzoni estive dalmate per imparare il presente e il passato',
+    adaptiveDirective = '',
+  } = body;
 
-  const ai = resolveGeminiClient(request, body.apiKey);
-  if (!ai) {
-    return NextResponse.json({
-      songs: BALKAN_SONGS_CATALOG.slice(0, 3),
-      offlineFallback: true,
-      missingKey: true,
-    });
-  }
-
+  const apiKey = resolveServerApiKey(request, body.apiKey);
   const prompt = `${BALKAN_COACH_SYSTEM_PROMPT}
 
 PROFILO UTENTE:
@@ -23,7 +23,7 @@ ${adaptiveDirective}
 L'utente chiede consigli musicali full-immersion (Croazia, Serbia, Bosnia, Montenegro) per questo mood o argomento grammaticale:
 "${moodOrTopic}"
 
-Consiglia 3 VERE canzoni celebri e autentiche del panorama croato / ex-Yu / balcanico moderno o classico. Per ciascuna cita 1 breve verso chiave (massimo 10 parole) per spiegare una regola grammaticale o espressione colloquiale reale.
+Consiglia 3 VERE canzoni celebri del panorama croato / ex-Yu / balcanico. Per ciascuna cita 1 breve verso chiave (max 10 parole) per spiegare una regola grammaticale reale.
 
 Restituisci SOLO JSON valido:
 {
@@ -44,21 +44,23 @@ Restituisci SOLO JSON valido:
   ]
 }`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        temperature: 0.7,
-      },
-    });
-    const parsed = safeParseJSON(response.text, { songs: BALKAN_SONGS_CATALOG.slice(0, 3) });
-    return NextResponse.json(parsed);
-  } catch {
+  const result = await generateGeminiJsonWithFallback({
+    apiKey,
+    prompt,
+    models: FAST_MODELS,
+    temperature: 0.7,
+  });
+
+  if (!result.ok || !Array.isArray(result.data?.songs)) {
     return NextResponse.json({
       songs: BALKAN_SONGS_CATALOG.slice(0, 3),
       offlineFallback: true,
+      errorInfo: result.errorInfo,
     });
   }
+
+  return NextResponse.json({
+    songs: result.data.songs,
+    modelUsed: result.modelUsed,
+  });
 }

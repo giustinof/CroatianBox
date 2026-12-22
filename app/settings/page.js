@@ -17,8 +17,11 @@ import {
   Volume2,
   Play,
   Square,
+  Stethoscope,
+  AlertTriangle,
 } from 'lucide-react';
 import { db, exportDatabaseJSON, importDatabaseJSON, getTodayKey } from '@/lib/db';
+import { testGeminiConnection, resolveEffectiveClientApiKey } from '@/lib/aiClient';
 import {
   isNativeAndroidApp,
   isWebNotificationSupported,
@@ -49,10 +52,29 @@ export default function SettingsPage() {
   const [previewPush, setPreviewPush] = useState(null);
   const [widgetPreviewMood, setWidgetPreviewMood] = useState('happy'); // 'happy' | 'sunglasses' | 'angry'
   const [islandDemoActive, setIslandDemoActive] = useState(false);
+  const [aiDiagRunning, setAiDiagRunning] = useState(false);
+  const [aiDiagResult, setAiDiagResult] = useState(null);
+  const [hasBakedApkKey, setHasBakedApkKey] = useState(false);
 
   useEffect(() => {
     setPreviewPush(pickDubroNotification({ category: 'passive_aggressive', streak: 7 }));
-  }, []);
+    resolveEffectiveClientApiKey().then((k) => setHasBakedApkKey(Boolean(k)));
+  }, [profile?.customApiKey]);
+
+  const runLiveAiTest = async () => {
+    playPopSound();
+    setAiDiagRunning(true);
+    setAiDiagResult(null);
+    const res = await testGeminiConnection(apiKeyInput.trim());
+    setAiDiagRunning(false);
+    setAiDiagResult(res);
+    if (res.ok) {
+      playCorrectSound();
+      setStatusMsg(`✅ Gemini AI funzionante al 100% (Modello attivo: ${res.modelUsed})!`);
+    } else {
+      playErrorSound();
+    }
+  };
 
   const streak = profile?.streak || 1;
   const xp = profile?.xp || 0;
@@ -632,15 +654,23 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section className="card-surface p-4 space-y-3">
+      <section className="card-surface p-4 space-y-3 border-2 border-[#00C4B4]">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-black text-sm flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#F59E0B]" /> Gemini API Key (Per Podcast & AI nell’APK)
+            <KeyRound className="w-4 h-4 text-[#F59E0B]" /> Motore Gemini 3.5 AI & Diagnostica Crediti
           </h2>
           <span className="stat-pill text-[#00A896]">
-            {profile?.customApiKey ? 'Attiva ✓' : 'Offline'}
+            {profile?.customApiKey
+              ? 'Chiave Utente ✓'
+              : hasBakedApkKey
+              ? 'Chiave Integrata ✓'
+              : 'Verifica'}
           </span>
         </div>
+
+        <p className="text-xs font-bold text-slate-500">
+          Alimenta Podcast Studio Multi-Voce (Marko & Elena), Roleplay, Esaminatore Ufficiale A1-B2 e Palestra Grammatica Infinita. Premi <strong>Test Connessione AI</strong> per verificare chiave e crediti in tempo reale!
+        </p>
 
         <form onSubmit={saveCustomKey} className="space-y-2">
           <input
@@ -649,26 +679,72 @@ export default function SettingsPage() {
             onChange={(e) => setApiKeyInput(e.target.value)}
             placeholder={
               profile?.customApiKey
-                ? '•••••••••••••••••••• (Chiave salvata)'
-                : 'Incolla AIzaSy... per generare Podcast AI illimitati nell’APK'
+                ? '•••••••••••••••••••• (Chiave salvata su questo telefono)'
+                : hasBakedApkKey
+                ? 'Chiave APK già preconfigurata (incolla qui solo se vuoi sostituirla)'
+                : 'Incolla AIzaSy... per abilitare tutte le funzioni AI'
             }
             className="duo-input text-xs"
           />
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <button
               type="submit"
               disabled={!apiKeyInput.trim()}
-              className="flex-1 btn-gold text-xs disabled:opacity-40"
+              className="btn-gold text-xs disabled:opacity-40"
             >
               <Sparkles className="w-4 h-4" /> Salva Chiave
             </button>
-            {profile?.customApiKey && (
-              <button type="button" onClick={clearCustomKey} className="btn-neutral text-xs px-3">
-                Rimuovi
-              </button>
+            <button
+              type="button"
+              onClick={runLiveAiTest}
+              disabled={aiDiagRunning}
+              className="btn-adriatic text-xs"
+            >
+              <Stethoscope className="w-4 h-4" />
+              {aiDiagRunning ? 'Test in corso...' : '🩺 Test Connessione AI'}
+            </button>
+          </div>
+          {profile?.customApiKey && (
+            <button type="button" onClick={clearCustomKey} className="w-full btn-neutral text-xs py-1.5">
+              Rimuovi chiave personalizzata
+            </button>
+          )}
+        </form>
+
+        {aiDiagResult && (
+          <div
+            className={`p-3.5 rounded-2xl border-2 text-xs space-y-2 ${
+              aiDiagResult.ok
+                ? 'bg-[#58CC02]/15 border-[#58CC02]'
+                : 'bg-[#FF5A36]/15 border-[#FF5A36]'
+            }`}
+          >
+            {aiDiagResult.ok ? (
+              <div className="font-black text-[#3B8C00] dark:text-[#58CC02] flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Connessione Riuscita! Modello: {aiDiagResult.modelUsed} — "{aiDiagResult.data?.saluto || 'AI pronta!'}"
+                </span>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <div className="font-black text-[#FF5A36] flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{aiDiagResult.errorInfo?.titleIt || 'Errore AI'}</span>
+                </div>
+                <p className="font-bold">{aiDiagResult.errorInfo?.detailIt}</p>
+              </div>
+            )}
+
+            {Array.isArray(aiDiagResult.logs) && aiDiagResult.logs.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-slate-950 text-emerald-300 font-mono text-[10px] space-y-0.5 max-h-36 overflow-y-auto">
+                {aiDiagResult.logs.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </div>
             )}
           </div>
-        </form>
+        )}
       </section>
     </div>
   );

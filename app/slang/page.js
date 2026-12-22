@@ -15,9 +15,12 @@ import {
 } from 'lucide-react';
 import { db, addWordToVault, recordActivity } from '@/lib/db';
 import { SLANG_DECODE_QUIZ } from '@/lib/seedData';
+import { EXTRA_SLANG_DECODE_QUIZ } from '@/lib/megaExpansionData';
 import { speakText } from '@/lib/speech';
 import { playCorrectSound, playErrorSound, playPopSound } from '@/lib/soundEffects';
 import DubroMascot from '@/components/DubroMascot';
+
+const ALL_SLANG_QUIZ = [...SLANG_DECODE_QUIZ, ...EXTRA_SLANG_DECODE_QUIZ];
 
 const CATEGORIES = [
   'Tutti',
@@ -63,7 +66,7 @@ export default function BalkanUnfilteredSlangPage() {
     setSavedIds((prev) => ({ ...prev, [entry.id]: res }));
   };
 
-  const currentQuiz = SLANG_DECODE_QUIZ[quizIdx];
+  const currentQuiz = ALL_SLANG_QUIZ[quizIdx];
 
   const handleQuizAnswer = async (idx) => {
     if (pickedOpt !== null) return;
@@ -81,7 +84,7 @@ export default function BalkanUnfilteredSlangPage() {
   const nextQuizQuestion = () => {
     playPopSound();
     setPickedOpt(null);
-    setQuizIdx((idx) => (idx + 1) % SLANG_DECODE_QUIZ.length);
+    setQuizIdx((idx) => (idx + 1) % ALL_SLANG_QUIZ.length);
   };
 
   return (

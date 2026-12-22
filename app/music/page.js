@@ -29,6 +29,7 @@ export default function BalkanMusicSpotifyPage() {
   const [aiQuery, setAiQuery] = useState('');
   const [aiSongs, setAiSongs] = useState([]);
   const [loadingAi, setLoadingAi] = useState(false);
+  const [aiError, setAiError] = useState(null);
   const [savedHooks, setSavedHooks] = useState({});
 
   const allSongs = useMemo(() => {
@@ -51,6 +52,11 @@ export default function BalkanMusicSpotifyPage() {
       { useCache: true }
     );
     setLoadingAi(false);
+    if (res?.offlineFallback && res?.errorInfo) {
+      setAiError(res.errorInfo);
+      return;
+    }
+    setAiError(null);
     if (Array.isArray(res?.songs)) {
       setAiSongs(
         res.songs.map((s, i) => ({
@@ -119,6 +125,13 @@ export default function BalkanMusicSpotifyPage() {
           </p>
         </div>
       </div>
+
+      {aiError && (
+        <div className="p-3 rounded-2xl bg-[#FF5A36]/15 border-2 border-[#FF5A36] text-xs font-bold">
+          <span className="font-black text-[#FF5A36] block">⚠️ {aiError.titleIt}</span>
+          <span>{aiError.detailIt}</span>
+        </div>
+      )}
 
       {/* AI Balkan DJ Recommender */}
       <form onSubmit={askAiDj} className="card-surface p-4 space-y-2.5 border-2 border-[#1DB954]">

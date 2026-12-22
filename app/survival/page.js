@@ -44,6 +44,7 @@ export default function SurvivalPage() {
   const [sending, setSending] = useState(false);
   const [showTactics, setShowTactics] = useState(true);
   const [resolved, setResolved] = useState(false);
+  const [aiError, setAiError] = useState(null);
 
   const visibleScenarios = useMemo(() => {
     return scenarios.filter((s) =>
@@ -129,6 +130,11 @@ export default function SurvivalPage() {
     );
 
     setSending(false);
+    if (aiRes?.offlineFallback && aiRes?.errorInfo) {
+      setAiError(aiRes.errorInfo);
+    } else {
+      setAiError(null);
+    }
 
     const botTurn = {
       role: 'model',
@@ -221,6 +227,12 @@ export default function SurvivalPage() {
         </div>
 
         {/* Helpful Phrases Lifeline (Open by default in Easy Mode!) */}
+        {aiError && (
+          <div className="p-3 rounded-2xl bg-[#FF5A36]/15 border-2 border-[#FF5A36] text-xs font-bold">
+            <span className="font-black text-[#FF5A36] block">⚠️ {aiError.titleIt}</span>
+            <span>{aiError.detailIt}</span>
+          </div>
+        )}
         <div className="card-surface p-3.5">
           <button
             onClick={() => setShowTactics(!showTactics)}

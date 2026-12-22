@@ -1,6 +1,8 @@
-const CACHE_NAME = 'croatianbox-pwa-v3';
+const CACHE_NAME = 'croatianbox-pwa-v5';
 const OFFLINE_ASSETS = [
   '/',
+  '/lesson',
+  '/exam',
   '/alphabet',
   '/grammar',
   '/survival',
@@ -9,6 +11,8 @@ const OFFLINE_ASSETS = [
   '/vault',
   '/stats',
   '/audio-walk',
+  '/podcast',
+  '/music',
   '/settings',
   '/widget',
   '/icon.svg',

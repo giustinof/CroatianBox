@@ -82,6 +82,7 @@ export default function RoleplayStudioPage() {
   const [liveTranscript, setLiveTranscript] = useState('');
   const [typedInput, setTypedInput] = useState('');
   const [loadingAI, setLoadingAI] = useState(false);
+  const [aiError, setAiError] = useState(null);
   const [showHistoryDrawer, setShowHistoryDrawer] = useState(false);
 
   useEffect(() => {
@@ -147,6 +148,11 @@ export default function RoleplayStudioPage() {
     );
 
     setLoadingAI(false);
+    if (res?.offlineFallback && res?.errorInfo) {
+      setAiError(res.errorInfo);
+    } else {
+      setAiError(null);
+    }
 
     const aiMsg = {
       role: 'model',
@@ -234,6 +240,15 @@ export default function RoleplayStudioPage() {
       </div>
 
       {/* Header */}
+      {aiError && (
+        <div className="p-3 rounded-2xl bg-[#FF5A36]/15 border-2 border-[#FF5A36] text-xs font-bold space-y-1">
+          <p className="font-black text-[#FF5A36]">⚠️ {aiError.titleIt}</p>
+          <p>{aiError.detailIt}</p>
+          <Link href="/settings" className="inline-block underline font-black text-[#00A896]">
+            Apri Impostazioni & Test AI →
+          </Link>
+        </div>
+      )}
       <div className="card-surface p-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <DubroMascot mood={listening ? 'excited' : 'happy'} size={62} />

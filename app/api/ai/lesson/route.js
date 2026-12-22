@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
-import { BALKAN_COACH_SYSTEM_PROMPT, resolveGeminiClient, safeParseJSON } from '@/lib/geminiServer';
+import {
+  BALKAN_COACH_SYSTEM_PROMPT,
+  FAST_MODELS,
+  resolveServerApiKey,
+  generateGeminiJsonWithFallback,
+} from '@/lib/geminiServer';
 
 const OFFLINE_BONUS = {
   speaker: 'Dubro (Bonus Street Line)',
@@ -13,22 +18,14 @@ export async function POST(request) {
   const body = await request.json().catch(() => ({}));
   const { unitTitle = 'Conversazione Adriatica', adaptiveDirective = '' } = body;
 
-  const ai = resolveGeminiClient(request, body.apiKey);
-  if (!ai) {
-    return NextResponse.json({
-      ...OFFLINE_BONUS,
-      offlineFallback: true,
-      missingKey: true,
-    });
-  }
-
+  const apiKey = resolveServerApiKey(request, body.apiKey);
   const prompt = `${BALKAN_COACH_SYSTEM_PROMPT}
 
 PROFILO ADATTIVO UTENTE:
 ${adaptiveDirective}
 
 L'utente sta studiando l'unità: "${unitTitle}".
-Genera 1 battuta extra ultra-autentica e vivace per fare shadowing vocale, tarata sulle sue 2 aree grammaticali più deboli.
+Genera 1 battuta extra autentica e vivace per fare pratica, tarata sull'argomento dell'unità e sulle sue aree più deboli.
 
 Restituisci SOLO JSON valido:
 {
@@ -39,21 +36,23 @@ Restituisci SOLO JSON valido:
   "noteIt": "Nota rapida grammaticale e pragmatica in italiano"
 }`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-lite',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        temperature: 0.75,
-      },
-    });
-    const parsed = safeParseJSON(response.text, OFFLINE_BONUS);
-    return NextResponse.json(parsed);
-  } catch {
+  const result = await generateGeminiJsonWithFallback({
+    apiKey,
+    prompt,
+    models: FAST_MODELS,
+    temperature: 0.75,
+  });
+
+  if (!result.ok) {
     return NextResponse.json({
       ...OFFLINE_BONUS,
       offlineFallback: true,
+      errorInfo: result.errorInfo,
     });
   }
+
+  return NextResponse.json({
+    ...result.data,
+    modelUsed: result.modelUsed,
+  });
 }

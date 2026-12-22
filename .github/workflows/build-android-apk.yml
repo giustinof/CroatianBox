@@ -33,6 +33,8 @@ jobs:
         run: npm install
 
       - name: Build static web bundle & sync Capacitor Android
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: npm run apk:sync
 
       - name: Route all Gradle subprojects through Google GCS Maven Central Mirror

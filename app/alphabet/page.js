@@ -6,14 +6,14 @@ import {
   Mic,
   BookmarkPlus,
   Check,
-  Sparkles,
   Ear,
-  BookOpen,
   Turtle,
+  Search,
 } from 'lucide-react';
 import { GAJICA_ALPHABET, BASE_150_CATEGORIES } from '@/lib/foundationsData';
+import { EXTRA_VOCAB_CATEGORIES } from '@/lib/megaExpansionData';
 import { speakText, startSpeechRecognition, analyzeShadowing } from '@/lib/speech';
-import { addWordToVault, recordActivity } from '@/lib/db';
+import { addWordToVault, bulkAddToVault, recordActivity } from '@/lib/db';
 import { playCorrectSound, playErrorSound, playPopSound } from '@/lib/soundEffects';
 import DubroMascot from '@/components/DubroMascot';
 
@@ -25,6 +25,45 @@ export default function AlphabetAndBase150Page() {
   const [practiceResult, setPracticeResult] = useState(null);
   const [savedMap, setSavedMap] = useState({});
   const [openCatId, setOpenCatId] = useState(BASE_150_CATEGORIES[0].id);
+  const [vocabTier, setVocabTier] = useState('ALL'); // 'ALL' | 'ZERO' | 'A1' | 'A2B1' | 'B2C1'
+  const [vocabSearch, setVocabSearch] = useState('');
+  const [bulkStatus, setBulkStatus] = useState('');
+
+  const allVocabCategories = useMemo(
+    () => [
+      ...BASE_150_CATEGORIES.map((c) => ({ ...c, levelBadge: 'Zero-A1 Base' })),
+      ...EXTRA_VOCAB_CATEGORIES,
+    ],
+    []
+  );
+
+  const totalWordsCount = useMemo(
+    () => allVocabCategories.reduce((acc, c) => acc + c.words.length, 0),
+    [allVocabCategories]
+  );
+
+  const filteredVocabCategories = useMemo(() => {
+    const q = vocabSearch.trim().toLowerCase();
+    return allVocabCategories
+      .filter((c) => {
+        if (vocabTier === 'ZERO') return c.levelBadge === 'Zero-A1 Base';
+        if (vocabTier === 'A1') return c.levelBadge === 'A1 Esame';
+        if (vocabTier === 'A2B1') return c.levelBadge === 'A2-B1';
+        if (vocabTier === 'B2C1') return c.levelBadge === 'B2-C1 Nativo';
+        return true;
+      })
+      .map((c) => {
+        if (!q) return c;
+        const matched = c.words.filter(
+          (w) =>
+            w.hr.toLowerCase().includes(q) ||
+            w.it.toLowerCase().includes(q) ||
+            (w.srb || '').toLowerCase().includes(q)
+        );
+        return { ...c, words: matched };
+      })
+      .filter((c) => c.words.length > 0);
+  }, [allVocabCategories, vocabTier, vocabSearch]);
 
   // Sound Ear Quiz state
   const quizPool = useMemo(
@@ -106,10 +145,10 @@ export default function AlphabetAndBase150Page() {
             Partenza da Zero Assoluto
           </span>
           <h1 className="text-lg font-black leading-tight mt-1">
-            Suoni delle 30 Lettere & Prime 150 Parole
+            30 Suoni Gajica & {totalWordsCount}+ Parole A0→C1
           </h1>
           <p className="text-xs font-bold text-slate-500 dark:text-slate-300 mt-0.5">
-            Ascolta ogni lettera dentro parole vere, provala al microfono e costruisci il tuo vocabolario base!
+            Ascolta ogni lettera dentro parole vere e padroneggia tutti i 30 blocchi lessicali dall’Esame A1 fino al C1 Nativo!
           </p>
         </div>
       </div>
@@ -157,7 +196,7 @@ export default function AlphabetAndBase150Page() {
               : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700'
           }`}
         >
-          ⭐ Top 150
+          ⭐ {totalWordsCount}+ Parole
         </button>
       </div>
 
@@ -406,35 +445,100 @@ export default function AlphabetAndBase150Page() {
         </div>
       )}
 
-      {/* ================= TAB 3: TOP 150 BASE VOCABULARY ================= */}
+      {/* ================= TAB 3: 30-CATEGORY VOCABULARY ENCYCLOPEDIA (A0 -> C1) ================= */}
       {section === 'base150' && (
         <div className="space-y-3">
-          <div className="p-3.5 rounded-2xl bg-[#58CC02]/15 border-2 border-[#58CC02]/40 text-xs font-bold">
-            🌱 <strong>Le Prime 150 Parole Più Comuni:</strong> padroneggiando questi 10 mattoncini capisci già il 60% delle frasi quotidiane! Tocca l’altoparlante per ascoltarle o <strong>+</strong> per mandarle alle tue flashcard.
+          <div className="p-3.5 rounded-2xl bg-[#58CC02]/15 border-2 border-[#58CC02]/40 text-xs font-bold space-y-2">
+            <p>
+              📚 <strong>Lessico Completo ({totalWordsCount}+ Parole & Collocazioni · 30 Categorie):</strong> include tutte le parole richieste per l’Esame Ufficiale A1, le coppie d’aspetto A2/B1 e il lessico nativo/dialettale B2-C1!
+            </p>
+            {bulkStatus && <p className="text-[#3B8C00] dark:text-[#58CC02] font-black">{bulkStatus}</p>}
           </div>
 
-          {BASE_150_CATEGORIES.map((cat) => {
-            const isOpen = openCatId === cat.id;
+          {/* Search input */}
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={vocabSearch}
+              onChange={(e) => setVocabSearch(e.target.value)}
+              placeholder="Cerca parola in italiano, croato o serbo..."
+              className="duo-input pl-9 text-xs"
+            />
+          </div>
+
+          {/* Tier Filter Pills */}
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'ALL', label: 'Tutte (30)' },
+              { id: 'ZERO', label: '🌱 Top 150 Zero' },
+              { id: 'A1', label: '🎓 Esame A1' },
+              { id: 'A2B1', label: '⚡ A2-B1 & Aspetto' },
+              { id: 'B2C1', label: '🦅 B2-C1 & Dialetti' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => {
+                  playPopSound();
+                  setVocabTier(t.id);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black border-2 transition-all ${
+                  vocabTier === t.id
+                    ? 'bg-[#58CC02] text-white border-[#3B8C00]'
+                    : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {filteredVocabCategories.map((cat) => {
+            const isOpen = Boolean(vocabSearch.trim()) || openCatId === cat.id;
             return (
               <div key={cat.id} className="card-surface overflow-hidden">
                 <button
                   onClick={() => {
                     playPopSound();
-                    setOpenCatId(isOpen ? '' : cat.id);
+                    setOpenCatId(openCatId === cat.id ? '' : cat.id);
                   }}
-                  className="w-full p-4 flex items-center justify-between text-left"
+                  className="w-full p-4 flex items-center justify-between text-left gap-2"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-xl">{cat.icon}</span>
-                    <span className="font-black text-sm truncate">{cat.title}</span>
+                    <span className="text-xl shrink-0">{cat.icon}</span>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-black uppercase text-[#00A896] block">
+                        {cat.levelBadge}
+                      </span>
+                      <span className="font-black text-sm block truncate">{cat.title}</span>
+                    </div>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#00C4B4]/15 text-[#00A896] text-[11px] font-black shrink-0">
-                    15 parole
+                    {cat.words.length}
                   </span>
                 </button>
 
                 {isOpen && (
                   <div className="px-3.5 pb-3.5 space-y-1.5 border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                    <button
+                      onClick={async () => {
+                        const count = await bulkAddToVault(
+                          cat.words.map((w) => ({
+                            hr: w.hr,
+                            srb: w.srb || w.hr,
+                            it: w.it,
+                            grammarTag: cat.levelBadge,
+                            category: cat.title,
+                          }))
+                        );
+                        playCorrectSound();
+                        setBulkStatus(`✓ Aggiunte ${count} nuove parole da "${cat.title}" al tuo Vault SRS!`);
+                      }}
+                      className="w-full btn-neutral text-[11px] min-h-[36px] py-1.5 mb-1"
+                    >
+                      <BookmarkPlus className="w-3.5 h-3.5 text-[#58CC02]" /> Salva intero blocco ({cat.words.length} parole) nel Vault Flashcard
+                    </button>
+
                     {cat.words.map((w, idx) => (
                       <div
                         key={idx}
@@ -452,7 +556,7 @@ export default function AlphabetAndBase150Page() {
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             onClick={() =>
-                              speakText(w.hr.split('(')[0].replace('/', ','), {
+                              speakText(w.hr.split('(')[0].split('<->')[0].replace('/', ','), {
                                 lang: 'hr-HR',
                                 rate: 0.88,
                               })

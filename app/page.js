@@ -9,6 +9,7 @@ import {
   Mic,
   Zap,
   Lock,
+  Unlock,
   Check,
   Star,
   Headphones,
@@ -17,6 +18,9 @@ import {
   Volume2,
   PenTool,
   BookMarked,
+  Award,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { db, getTodayKey, recordActivity } from '@/lib/db';
 import { recordSkillOutcome } from '@/lib/adaptiveEngine';
@@ -71,6 +75,15 @@ function RingBadge({ label, sub, mins, target, color, icon: Icon, onClick }) {
   );
 }
 
+const PHASE_META = [
+  { phase: 0, badge: 'A0 · 25 Lez.', color: 'bg-[#58CC02] border-[#3B8C00]' },
+  { phase: 1, badge: 'A1 Esame · 65 Lez.', color: 'bg-[#00C4B4] border-[#028090]', examLevel: 'A1' },
+  { phase: 2, badge: 'A2 · 55 Lez.', color: 'bg-[#1CB0F6] border-[#1180B5]', examLevel: 'A2' },
+  { phase: 3, badge: 'B1 · 50 Lez.', color: 'bg-[#FF5A36] border-[#C93B1B]', examLevel: 'B1' },
+  { phase: 4, badge: 'B2 · 45 Lez.', color: 'bg-[#CE82FF] border-[#8638BD]', examLevel: 'B2' },
+  { phase: 5, badge: 'C1 Nativo · 30 Lez.', color: 'bg-[#F59E0B] border-[#B45309]' },
+];
+
 export default function HomePage() {
   const profile = useLiveQuery(() => (db ? db.profile.get('main') : null), []);
   const units = useLiveQuery(() => (db ? db.units.orderBy('order').toArray() : []), []) || [];
@@ -78,9 +91,15 @@ export default function HomePage() {
   const allActivity = useLiveQuery(() => (db ? db.daily_activity.toArray() : []), []) || [];
   const skills = useLiveQuery(() => (db ? db.skill_metrics.toArray() : []), []) || [];
 
+  // Selected Phase Tab & Collapsible Chapters + Free Exploration Toggle
+  const [selectedPhase, setSelectedPhase] = useState(null);
+  const [openChapters, setOpenChapters] = useState({});
+  const [freeExploreMode, setFreeExploreMode] = useState(false);
+
   // Quick Oral Grammar Drill Modal State
   const [drillOpen, setDrillOpen] = useState(false);
   const [drills, setDrills] = useState([]);
+  const [drillError, setDrillError] = useState(null);
   const [drillIdx, setDrillIdx] = useState(0);
   const [drillLoading, setDrillLoading] = useState(false);
   const [listening, setListening] = useState(false);
@@ -100,6 +119,12 @@ export default function HomePage() {
       ? 'excited'
       : 'happy';
 
+  const activeUnit = useMemo(() => {
+    return units.find((u) => u.unlocked && !u.completed) || units[0];
+  }, [units]);
+
+  const effectivePhase = selectedPhase !== null ? selectedPhase : activeUnit?.phase ?? 0;
+
   const phases = useMemo(() => {
     const map = new Map();
     for (const u of units) {
@@ -110,6 +135,26 @@ export default function HomePage() {
     }
     return Array.from(map.values()).sort((a, b) => a.phase - b.phase);
   }, [units]);
+
+  const currentPhaseGroup = useMemo(
+    () => phases.find((p) => p.phase === effectivePhase) || phases[0],
+    [phases, effectivePhase]
+  );
+
+  const chaptersInPhase = useMemo(() => {
+    if (!currentPhaseGroup) return [];
+    const chMap = new Map();
+    for (const u of currentPhaseGroup.items) {
+      const chName = u.chapter || currentPhaseGroup.title;
+      if (!chMap.has(chName)) {
+        chMap.set(chName, { name: chName, items: [] });
+      }
+      chMap.get(chName).items.push(u);
+    }
+    return Array.from(chMap.values());
+  }, [currentPhaseGroup]);
+
+  const completedTotal = useMemo(() => units.filter((u) => u.completed).length, [units]);
 
   const heatmapDays = useMemo(() => {
     const activityMap = new Map(allActivity.map((a) => [a.date, a]));
@@ -126,10 +171,6 @@ export default function HomePage() {
     return days;
   }, [allActivity]);
 
-  const activeUnit = useMemo(() => {
-    return units.find((u) => u.unlocked && !u.completed) || units[0];
-  }, [units]);
-
   const weakestSkill = useMemo(() => {
     if (!skills.length) return null;
     return [...skills].sort((a, b) => a.score - b.score)[0];
@@ -139,15 +180,19 @@ export default function HomePage() {
     playPopSound();
     setDrillOpen(true);
     setDrillLoading(true);
+    setDrillError(null);
     setDrillIdx(0);
     setSpokenText('');
     setDrillAnalysis(null);
 
     const res = await callCachedAI(
       '/api/ai/drill',
-      { focusSkill: weakestSkill?.id || 'cases_core' },
+      { focusSkill: weakestSkill?.id || 'cases_core', count: 5 },
       { useCache: false }
     );
+    if (res?.offlineFallback && res?.errorInfo) {
+      setDrillError(res.errorInfo);
+    }
     setDrills(res?.drills || []);
     setDrillLoading(false);
   };
@@ -188,14 +233,14 @@ export default function HomePage() {
       setSpokenText('');
       setDrillAnalysis(null);
     } else {
-      await recordActivity({ xp: 35, gems: 10, drillMins: 5 });
+      await recordActivity({ xp: 40, gems: 10, drillMins: 5 });
       playCorrectSound();
       setDrillOpen(false);
     }
   };
 
-  // Safe mobile winding offsets (max ±28px so 375px screens NEVER overflow!)
   const OFFSETS = ['translate-x-0', '-translate-x-7', 'translate-x-0', 'translate-x-7'];
+  const phaseMeta = PHASE_META.find((m) => m.phase === effectivePhase) || PHASE_META[0];
 
   return (
     <div className="space-y-5 max-w-full overflow-x-hidden">
@@ -211,19 +256,22 @@ export default function HomePage() {
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#FFC800]/25 text-[#B45309] dark:text-[#FFC800]">
                 {profile?.xp || 0} XP
               </span>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-[#1CB0F6]/15 text-[#1180B5] dark:text-[#38BDF8]">
+                {completedTotal}/{units.length || 270} Lezioni
+              </span>
             </div>
             <h1 className="text-base font-black leading-snug mt-1">
               {totalTodayMins >= 35
                 ? 'Svaka čast! Obiettivo 35m centrato!'
-                : 'Bok! Impariamo il Croato passo dopo passo!'}
+                : 'Percorso Completo A0 → C1 Nativo (270 Lezioni)'}
             </h1>
             <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-0.5">
-              Dalle singole lettere Gajica fino alle chiacchiere vere al bar!
+              90 lezioni A0+A1 per superare la certificazione ufficiale + 180 lezioni A2→C1!
             </p>
           </div>
         </div>
 
-        {/* Playful Segmented Progress Bar (Reference Image 1 & 2 style) */}
+        {/* Daily 35-Minute Segmented Bar */}
         <div className="mt-3.5">
           <div className="flex justify-between text-[11px] font-black text-slate-400 mb-1">
             <span>Obiettivo Giornaliero (35 min)</span>
@@ -241,7 +289,29 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ZERO-BEGINNER LAUNCHPAD: Sounds/150 Words + Grammar/Writing Gym */}
+      {/* OFFICIAL CERTIFICATION EXAM SIMULATOR BANNER (A1 -> B2) */}
+      <Link
+        href="/exam"
+        onClick={() => playPopSound()}
+        className="block p-4 rounded-3xl bg-gradient-to-r from-[#0B132B] via-[#1E293B] to-[#028090] text-white border-b-[5px] border-[#080E20] active:translate-y-[2px] transition-all shadow-md"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-block px-2 py-0.5 rounded-full bg-[#FFC800] text-slate-950 text-[10px] font-black uppercase">
+              🎓 ESAME UFFICIALE CROATICUM (4 PROVE)
+            </span>
+            <h2 className="text-sm font-black mt-1">
+              Simulatore Certificazione A1 · A2 · B1 · B2
+            </h2>
+            <p className="text-[11px] font-bold text-white/80 mt-0.5">
+              Lettura, Ascolto, Scrittura e Orale corretti dall’Esaminatore AI!
+            </p>
+          </div>
+          <Award className="w-9 h-9 text-[#FFC800] shrink-0" />
+        </div>
+      </Link>
+
+      {/* LAUNCHPAD: 30 Sounds & 600+ Words + 30-Topic Infinite Grammar Gym */}
       <section className="grid grid-cols-2 gap-2.5">
         <Link
           href="/alphabet"
@@ -250,9 +320,9 @@ export default function HomePage() {
         >
           <span className="text-2xl">🔤</span>
           <div className="mt-2">
-            <span className="text-[10px] font-black uppercase opacity-80 block">Parti da Zero</span>
+            <span className="text-[10px] font-black uppercase opacity-80 block">Lessico A0→C1</span>
             <span className="text-sm font-black leading-tight block">
-              30 Suoni & Prime 150 Parole
+              30 Suoni & 450+ Lemmi (30 Blocchi)
             </span>
           </div>
         </Link>
@@ -264,19 +334,19 @@ export default function HomePage() {
         >
           <PenTool className="w-6 h-6" />
           <div className="mt-2">
-            <span className="text-[10px] font-black uppercase opacity-85 block">Pattern & Aiuti</span>
+            <span className="text-[10px] font-black uppercase opacity-85 block">216+ Drill + AI</span>
             <span className="text-sm font-black leading-tight block">
-              Palestra Scrittura & Grammatica
+              30 Capitoli Grammatica & Scrittura
             </span>
           </div>
         </Link>
       </section>
 
-      {/* 3 Circular Gamified Rings + Extra Power Tools (Slang, Vault, Audio Walk) */}
+      {/* 3 Circular Gamified Rings + Extra Full-Immersion Power Tools */}
       <section className="space-y-2.5">
         <div className="grid grid-cols-3 gap-2">
           <Link
-            href={activeUnit ? `/lesson/${activeUnit.id}` : '/lesson/u0-1-vocali-lettere-amiche'}
+            href={activeUnit ? `/lesson?u=${activeUnit.id}` : '/lesson?u=a0-01'}
             className="contents"
           >
             <RingBadge
@@ -313,7 +383,6 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Secondary Full-Immersion Pill Grid: Podcast AI, Musica BCS, Slang, Vault SRS */}
         <div className="grid grid-cols-2 gap-2">
           <Link
             href="/audio-walk"
@@ -321,7 +390,7 @@ export default function HomePage() {
             className="btn-adriatic min-h-[44px] py-2 px-2.5 text-xs"
           >
             <Headphones className="w-4 h-4 shrink-0" />
-            <span className="truncate">Podcast AI (2-10m)</span>
+            <span className="truncate">Podcast AI Studio</span>
           </Link>
           <Link
             href="/music"
@@ -337,7 +406,7 @@ export default function HomePage() {
             className="btn-spicy min-h-[42px] py-2 px-2.5 text-xs"
           >
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span className="truncate">Slang & Psovke</span>
+            <span className="truncate">90+ Slang & Psovke</span>
           </Link>
           <Link
             href="/vault"
@@ -350,119 +419,204 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Duolingo-Style Winding Skill Tree (5 Phases: Phase 0 Zero -> Phase 4 B2, 26 Units) */}
-      <section className="space-y-7">
-        {phases.map((phaseGroup) => {
-          const bannerColors =
-            phaseGroup.phase === 0
-              ? 'bg-[#58CC02] border-[#3B8C00]'
-              : phaseGroup.phase === 1
-              ? 'bg-[#00C4B4] border-[#028090]'
-              : phaseGroup.phase === 2
-              ? 'bg-[#1CB0F6] border-[#1180B5]'
-              : phaseGroup.phase === 3
-              ? 'bg-[#FF5A36] border-[#C93B1B]'
-              : 'bg-[#CE82FF] border-[#8638BD]';
+      {/* =====================================================================
+          270-UNIT MEGA ROADMAP WITH PHASE SELECTOR & COLLAPSIBLE CHAPTERS
+         ===================================================================== */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-black text-sm">Mappa 270 Lezioni (A0 → C1)</h2>
+          <button
+            onClick={() => {
+              playPopSound();
+              setFreeExploreMode((v) => !v);
+            }}
+            className={`px-2.5 py-1 rounded-xl text-[11px] font-black flex items-center gap-1 border-2 ${
+              freeExploreMode
+                ? 'bg-[#58CC02]/15 border-[#58CC02] text-[#3B8C00] dark:text-[#58CC02]'
+                : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
+            }`}
+          >
+            {freeExploreMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            {freeExploreMode ? 'Esplora Tutto: ON' : 'Sblocca Tutto'}
+          </button>
+        </div>
 
-          const nodeColor =
-            phaseGroup.phase === 0
-              ? 'bg-[#58CC02] border-[#3B8C00]'
-              : phaseGroup.phase === 1
-              ? 'bg-[#00C4B4] border-[#028090]'
-              : phaseGroup.phase === 2
-              ? 'bg-[#1CB0F6] border-[#1180B5]'
-              : phaseGroup.phase === 3
-              ? 'bg-[#FF5A36] border-[#C93B1B]'
-              : 'bg-[#CE82FF] border-[#8638BD]';
-
-          return (
-            <div key={phaseGroup.phase} className="space-y-5">
-              {/* Chunky Duolingo Section Header Banner */}
-              <div
-                className={`p-4 rounded-3xl ${bannerColors} border-b-[5px] text-white shadow-sm`}
+        {/* 6-Phase Selector Grid (3x2, zero horizontal overflow!) */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {PHASE_META.map((pm) => {
+            const pUnits = phases.find((p) => p.phase === pm.phase)?.items || [];
+            const pDone = pUnits.filter((u) => u.completed).length;
+            const isSelected = effectivePhase === pm.phase;
+            return (
+              <button
+                key={pm.phase}
+                onClick={() => {
+                  playPopSound();
+                  setSelectedPhase(pm.phase);
+                }}
+                className={`p-2 rounded-2xl border-2 border-b-4 text-left transition-all min-w-0 ${
+                  isSelected
+                    ? `${pm.color} text-white`
+                    : 'bg-white dark:bg-[#16213E] border-slate-200 dark:border-slate-700'
+                }`}
               >
-                <span className="text-[10px] font-black uppercase tracking-wider bg-black/15 px-2.5 py-0.5 rounded-full">
-                  {phaseGroup.phase === 0
-                    ? '🌱 Partenza Consigliata da Zero'
-                    : `Sezione ${phaseGroup.phase} · ${phaseGroup.items.length} Unità`}
+                <span className="text-[10px] font-black block truncate">{pm.badge}</span>
+                <span
+                  className={`text-[10px] font-extrabold block ${
+                    isSelected ? 'text-white/90' : 'text-slate-400'
+                  }`}
+                >
+                  {pDone}/{pUnits.length} fatte
                 </span>
-                <h3 className="text-base font-black mt-1 leading-snug">{phaseGroup.title}</h3>
-              </div>
+              </button>
+            );
+          })}
+        </div>
 
-              {/* Winding Circular Nodes */}
-              <div className="flex flex-col items-center py-2 space-y-5">
-                {phaseGroup.items.map((unit, idx) => {
-                  const offsetClass = OFFSETS[idx % OFFSETS.length];
-                  const isCurrent = activeUnit?.id === unit.id;
-                  const canOpen = unit.unlocked || unit.completed || unit.phase === 0;
-
-                  return (
-                    <div
-                      key={unit.id}
-                      className={`flex flex-col items-center transition-transform ${offsetClass}`}
-                    >
-                      <Link
-                        href={`/lesson/${unit.id}`}
-                        onClick={() => playPopSound()}
-                        className="group flex flex-col items-center focus:outline-none"
-                      >
-                        <div className="relative">
-                          {isCurrent && (
-                            <motion.div
-                              animate={{ y: [0, -5, 0] }}
-                              transition={{ repeat: Infinity, duration: 1.4 }}
-                              className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-2xl bg-white dark:bg-[#16213E] text-[#58CC02] border-2 border-slate-200 dark:border-slate-700 font-black text-[11px] shadow-md z-10"
-                            >
-                              INIZIA!
-                            </motion.div>
-                          )}
-
-                          {/* Outer Progress Ring Halo like Duolingo 2019 Redesign */}
-                          <div
-                            className={`p-1.5 rounded-full ${
-                              isCurrent
-                                ? 'ring-4 ring-[#FFC800] bg-[#FFC800]/15'
-                                : unit.completed
-                                ? 'bg-[#FFC800]/20'
-                                : 'bg-transparent'
-                            }`}
-                          >
-                            <div
-                              className={`w-[74px] h-[74px] rounded-full flex items-center justify-center border-b-[6px] transition-all active:translate-y-[3px] active:border-b-[2px] shadow-md ${
-                                unit.completed
-                                  ? 'bg-[#FFC800] border-[#CC9200] text-[#1E293B]'
-                                  : canOpen
-                                  ? `${nodeColor} text-white`
-                                  : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-400'
-                              }`}
-                            >
-                              {unit.completed ? (
-                                <Check className="w-9 h-9 stroke-[3]" />
-                              ) : canOpen ? (
-                                <Star className="w-8 h-8 fill-current" />
-                              ) : (
-                                <Lock className="w-7 h-7" />
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-1.5 w-[196px] text-center px-2.5 py-1.5 rounded-2xl bg-white dark:bg-[#16213E] border-2 border-slate-200 dark:border-slate-700">
-                          <span className="text-[10px] font-black uppercase text-slate-400 block">
-                            Unità {unit.order} · {unit.cefr}
-                          </span>
-                          <span className="text-xs font-black leading-tight block line-clamp-2">
-                            {unit.title}
-                          </span>
-                        </div>
-                      </Link>
-                    </div>
-                  );
-                })}
-              </div>
+        {/* Selected Phase Banner + Direct Official Exam Link */}
+        {currentPhaseGroup && (
+          <div className={`p-4 rounded-3xl ${phaseMeta.color} border-b-[5px] text-white shadow-sm space-y-2`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-black uppercase tracking-wider bg-black/15 px-2.5 py-0.5 rounded-full">
+                {phaseMeta.badge} · {chaptersInPhase.length} Capitoli
+              </span>
+              {phaseMeta.examLevel && (
+                <Link
+                  href="/exam"
+                  onClick={() => playPopSound()}
+                  className="px-2.5 py-1 rounded-xl bg-[#FFC800] text-slate-950 text-[10px] font-black flex items-center gap-1 shrink-0"
+                >
+                  <Award className="w-3.5 h-3.5" /> Esame {phaseMeta.examLevel} →
+                </Link>
+              )}
             </div>
-          );
-        })}
+            <h3 className="text-base font-black leading-snug">{currentPhaseGroup.title}</h3>
+          </div>
+        )}
+
+        {/* Thematic Chapters Accordion with Winding Duolingo Nodes */}
+        <div className="space-y-3.5">
+          {chaptersInPhase.map((ch, chIdx) => {
+            const hasActiveUnit = ch.items.some((u) => u.id === activeUnit?.id);
+            const isExplicit = openChapters[ch.name];
+            const isExpanded =
+              isExplicit !== undefined ? isExplicit : hasActiveUnit || chIdx === 0;
+            const chDone = ch.items.filter((u) => u.completed).length;
+
+            return (
+              <div key={ch.name} className="card-surface overflow-hidden">
+                <button
+                  onClick={() => {
+                    playPopSound();
+                    setOpenChapters((prev) => ({ ...prev, [ch.name]: !isExpanded }));
+                  }}
+                  className="w-full p-3.5 flex items-center justify-between gap-2 text-left bg-slate-50/80 dark:bg-slate-800/50"
+                >
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase text-[#00A896] block">
+                      Capitolo {chIdx + 1} · {chDone}/{ch.items.length} completate
+                    </span>
+                    <h4 className="text-sm font-black truncate">{ch.name}</h4>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {chDone === ch.items.length && ch.items.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#58CC02] text-white text-[10px] font-black">
+                        100% ✓
+                      </span>
+                    )}
+                    {isExpanded ? (
+                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                    )}
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="flex flex-col items-center py-5 space-y-5 border-t border-slate-100 dark:border-slate-800">
+                    {ch.items.map((unit, idx) => {
+                      const offsetClass = OFFSETS[idx % OFFSETS.length];
+                      const isCurrent = activeUnit?.id === unit.id;
+                      const canOpen =
+                        freeExploreMode ||
+                        unit.unlocked ||
+                        unit.completed ||
+                        unit.phase === 0;
+
+                      return (
+                        <div
+                          key={unit.id}
+                          className={`flex flex-col items-center transition-transform ${offsetClass}`}
+                        >
+                          <Link
+                            href={canOpen ? `/lesson?u=${unit.id}` : '#'}
+                            onClick={(e) => {
+                              if (!canOpen) {
+                                e.preventDefault();
+                                setFreeExploreMode(true);
+                              }
+                              playPopSound();
+                            }}
+                            className="group flex flex-col items-center focus:outline-none"
+                          >
+                            <div className="relative">
+                              {isCurrent && (
+                                <motion.div
+                                  animate={{ y: [0, -5, 0] }}
+                                  transition={{ repeat: Infinity, duration: 1.4 }}
+                                  className="absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-2xl bg-white dark:bg-[#16213E] text-[#58CC02] border-2 border-slate-200 dark:border-slate-700 font-black text-[11px] shadow-md z-10"
+                                >
+                                  CONTINUA QUI!
+                                </motion.div>
+                              )}
+
+                              <div
+                                className={`p-1.5 rounded-full ${
+                                  isCurrent
+                                    ? 'ring-4 ring-[#FFC800] bg-[#FFC800]/15'
+                                    : unit.completed
+                                    ? 'bg-[#FFC800]/20'
+                                    : 'bg-transparent'
+                                }`}
+                              >
+                                <div
+                                  className={`w-[72px] h-[72px] rounded-full flex items-center justify-center border-b-[6px] transition-all active:translate-y-[3px] active:border-b-[2px] shadow-md ${
+                                    unit.completed
+                                      ? 'bg-[#FFC800] border-[#CC9200] text-[#1E293B]'
+                                      : canOpen
+                                      ? `${phaseMeta.color} text-white`
+                                      : 'bg-slate-200 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-400'
+                                  }`}
+                                >
+                                  {unit.completed ? (
+                                    <Check className="w-8 h-8 stroke-[3]" />
+                                  ) : canOpen ? (
+                                    <Star className="w-7 h-7 fill-current" />
+                                  ) : (
+                                    <Lock className="w-6 h-6" />
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="mt-1.5 w-[205px] text-center px-2.5 py-1.5 rounded-2xl bg-white dark:bg-[#16213E] border-2 border-slate-200 dark:border-slate-700">
+                              <span className="text-[10px] font-black uppercase text-slate-400 block">
+                                Lezione {unit.order}/270 · {unit.cefr}
+                              </span>
+                              <span className="text-xs font-black leading-tight block line-clamp-2">
+                                {unit.title}
+                              </span>
+                            </div>
+                          </Link>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       {/* 90-Day Study Heatmap */}
@@ -506,7 +660,7 @@ export default function HomePage() {
           <div className="w-full max-w-md bg-white dark:bg-[#16213E] rounded-3xl p-5 border-2 border-[#FFC800] shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <span className="px-2.5 py-1 rounded-full bg-[#FFC800]/25 text-[#B45309] dark:text-[#FFC800] text-xs font-black flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> Drill Orale ({drillIdx + 1}/
+                <Sparkles className="w-3.5 h-3.5" /> Drill Orale AI ({drillIdx + 1}/
                 {Math.max(1, drills.length)})
               </span>
               <button
@@ -521,8 +675,13 @@ export default function HomePage() {
               <div className="py-10 flex flex-col items-center text-center space-y-2">
                 <DubroMascot mood="thinking" size={84} />
                 <p className="text-sm font-black animate-pulse">
-                  Preparazione drill adattivi...
+                  Generazione drill adattivi Gemini 3.5...
                 </p>
+              </div>
+            ) : drillError && !drills.length ? (
+              <div className="p-3.5 rounded-2xl bg-[#FF5A36]/15 border-2 border-[#FF5A36] text-xs font-bold space-y-1">
+                <p className="font-black text-[#FF5A36]">⚠️ {drillError.titleIt}</p>
+                <p>{drillError.detailIt}</p>
               </div>
             ) : drills[drillIdx] ? (
               <div className="space-y-3">
@@ -545,7 +704,9 @@ export default function HomePage() {
                     {listening ? 'Ascolto...' : 'Parla ora'}
                   </button>
                   <button
-                    onClick={() => speakText(drills[drillIdx].targetHr, { lang: 'hr-HR', rate: 0.88 })}
+                    onClick={() =>
+                      speakText(drills[drillIdx].targetHr, { lang: 'hr-HR', rate: 0.88 })
+                    }
                     className="btn-neutral px-3.5"
                   >
                     <Volume2 className="w-5 h-5 text-[#00C4B4]" />
@@ -559,7 +720,7 @@ export default function HomePage() {
                 )}
 
                 <button onClick={nextDrill} className="w-full btn-gold">
-                  {drillIdx + 1 < drills.length ? 'Prossimo →' : 'Completa (+35 XP)'}
+                  {drillIdx + 1 < drills.length ? 'Prossimo →' : 'Completa (+40 XP)'}
                 </button>
               </div>
             ) : null}
